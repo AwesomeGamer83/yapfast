@@ -168,12 +168,23 @@ pub fn call_popup_view<'a>(
         let mut path = Vec::from_iter(ctx.look.theme.outline("menu").map(|_| 0));
         path.push(0);
         path.extend(row);
-        place = place.beside(
-            opaque(popup_panel(ctx, list, width)),
-            path,
-            crate::menus::PAD,
-            crate::menus::SUB_GAP,
-        );
+        // Over the gap to the menu, on whichever side they open, so the
+        // pointer crossing it is on the menu or on them: they close once
+        // it's on neither.
+        let side = ctx.call.share.as_ref().and_then(|share| share.side);
+        let over = |entered| {
+            Message::Call(crate::call::Event::Share(
+                ShareEvent::Over(side, entered),
+            ))
+        };
+        let gap = crate::menus::SUB_GAP;
+        let list = iced::widget::mouse_area(
+            container(opaque(popup_panel(ctx, list, width)))
+                .padding(iced::Padding::ZERO.left(gap).right(gap)),
+        )
+        .on_enter(over(true))
+        .on_exit(over(false));
+        place = place.beside(Element::from(list), path, crate::menus::PAD, 0.0);
     }
     Some(place.into())
 }

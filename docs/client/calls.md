@@ -95,14 +95,21 @@ The call's views and what they do are in `call/`.
   available cameras, which scroll past two rows of previews. The preview
   worker exits when it finishes or the menu closes. Under them, always in
   view, each setting is one row that names what's chosen (Audio,
-  Resolution, Frame rate), then Higher quality's checkbox and the action
-  button. The pointer on a setting's row, or a click, opens its choices
+  Resolution, Frame rate), then Higher quality's checkbox, the Stream
+  quality and FPS sliders side by side, and the action button. The
+  sliders set the same resolution and frame rate as the rows, stopping
+  only on their choices (a resolution above the screen's height isn't
+  taken), and stay open as they're dragged; a live stream's switch has
+  neither, as it keeps its quality. The pointer on a setting's row, or a click, opens its choices
   beside the menu, level with the row, the one chosen ticked: a context
   menu's submenu, placed by the same `Place::beside`, on the right or the
   left without room. The menu neither moves nor changes size for them.
   One list shows at a time; a choice is taken and its list closes, as it
-  does with the pointer on Higher quality, a source picked, or Escape,
-  which closes the menu only after. The audio's list scrolls where many
+  does with the pointer on Higher quality or the sliders, a source
+  picked, or Escape, which closes the menu only after. It closes as well
+  once the pointer is on neither the menu nor the list: a flag for each,
+  the list's reaching over the gap between them so the pointer crossing
+  it stays on one. The audio's list scrolls where many
   windows are open. Source shows the selected screen's dimensions once known.
   Presets above its height are disabled. A saved preset above that height
   falls back to Source for the current stream.

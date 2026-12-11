@@ -292,7 +292,7 @@ fn the_share_menu_fits_a_short_window_and_keeps_its_button() {
         assert!(last(ui, "Audio").y < at.y && last(ui, "Higher quality").y < at.y);
         let screen = ui.find("Entire screen").expect("the screen");
         ui.point_at(screen.visible_bounds().expect("in view").center());
-        ui.simulate(crate::widgets::swipe(-120.0));
+        ui.simulate(crate::widgets::swipe(-240.0));
         ui.click("Window 1").expect("a window to pick");
     });
     assert_eq!(
@@ -449,7 +449,6 @@ fn the_share_menus_settings_are_rows_that_open_their_choices_beside_them() {
     // window. Nothing in the menu moves.
     let parts = [
         "Entire screen",
-        "Window 1",
         "Audio",
         "Resolution",
         "Frame rate",
@@ -504,7 +503,11 @@ fn the_share_menus_settings_are_rows_that_open_their_choices_beside_them() {
         &mut app,
         Event::Share(ShareEvent::Side(Some(Setting::Audio))),
     );
+    // Under the sliders, the windows scroll into view.
     interact(&mut app, |ui| {
+        let screen = ui.find("Entire screen").expect("the screen");
+        ui.point_at(screen.visible_bounds().expect("in view").center());
+        ui.simulate(crate::widgets::swipe(-240.0));
         ui.click("Window 1").expect("a window to share");
     });
     let share = app.call.share.as_ref().expect("the menu stays");
@@ -2051,4 +2054,69 @@ fn the_screen_share_keybind_goes_live_without_the_picker() {
         app.call.share.is_none() && app.call.share_listing.is_none(),
         "nothing listed to pick from"
     );
+}
+
+/// A setting's choices close as the pointer leaves both them and the
+/// menu, but not on its way across from the menu to them.
+#[test]
+fn the_share_menus_choices_close_as_the_pointer_leaves() {
+    use crate::call::popups::share::Setting;
+    let spot = Point::new(300.0, 640.0);
+    let (mut app, _folder) = share_menu(Size::new(1200.0, 720.0), spot, sources(3), false);
+    point_at(&mut app, "Audio");
+    assert_eq!(side(&app), Some(Setting::Audio));
+    // The pointer through `points`, one move at a time.
+    let through = |app: &mut App, points: &[&dyn Fn(&mut iced_test::Simulator<'_, crate::app::Message>) -> Point]| {
+        interact(app, |ui| {
+            for point in points {
+                let at = point(ui);
+                ui.point_at(at);
+                ui.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+                    position: at,
+                })]);
+            }
+        });
+    };
+    let row = |ui: &mut iced_test::Simulator<'_, crate::app::Message>| last(ui, "Audio");
+    let choice = |ui: &mut iced_test::Simulator<'_, crate::app::Message>| last(ui, "No audio");
+    let away = |_: &mut iced_test::Simulator<'_, crate::app::Message>| Point::new(1190.0, 10.0);
+    // Onto the row, across to the choices: they stay.
+    through(&mut app, &[&row, &choice]);
+    assert_eq!(side(&app), Some(Setting::Audio), "on its choices");
+    // Then off them, onto neither: they close.
+    through(&mut app, &[&row, &choice, &away]);
+    assert_eq!(side(&app), None, "closed");
+    // Off the menu with them open, away from them: closed too.
+    point_at(&mut app, "Audio");
+    assert_eq!(side(&app), Some(Setting::Audio));
+    through(&mut app, &[&row, &away]);
+    assert_eq!(side(&app), None);
+    assert!(app.call.share.is_some(), "the menu stays");
+}
+
+/// The quality and frame rate are sliders in the menu too, stopping on
+/// the rows' choices, and a live stream's switch has neither.
+#[test]
+fn the_share_menu_has_quality_and_frame_rate_sliders() {
+    use crate::call::ShareEvent;
+    let spot = Point::new(300.0, 640.0);
+    let (mut app, _folder) = share_menu(Size::new(1200.0, 720.0), spot, sources(3), false);
+    assert!(shows(&app, "Stream quality") && shows(&app, "FPS"));
+    let _ = crate::call::update(&mut app, Event::Share(ShareEvent::Fps(60)));
+    let _ = crate::call::update(
+        &mut app,
+        Event::Share(ShareEvent::Resolution(voice::Resolution::P720)),
+    );
+    let share = app.call.share.as_ref().unwrap();
+    assert_eq!((share.quality.fps, share.quality.resolution), (60, voice::Resolution::P720));
+    assert!(shows(&app, "720p"), "the slider and the row name it");
+    // Dragged along the frame rate's track, it stops on a mark.
+    let fps = places(&app, &["FPS"])[0];
+    interact(&mut app, |ui| {
+        let track = Point::new(fps.x + 60.0, fps.y + 24.0);
+        ui.point_at(track);
+        ui.simulate(iced_test::simulator::click());
+    });
+    let fps = app.call.share.as_ref().unwrap().quality.fps;
+    assert!([15, 30, 60].contains(&fps), "{fps}");
 }

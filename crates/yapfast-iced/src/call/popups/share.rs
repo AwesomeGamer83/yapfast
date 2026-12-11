@@ -1,7 +1,9 @@
 //! Go Live's menu: the screens, windows and cameras to share, then a row
 //! for each of the stream's settings (its audio, resolution and frame rate)
 //! that names what's chosen and opens its choices beside it, as a context
-//! menu's submenu, so the menu keeps its size and place.
+//! menu's submenu, so the menu keeps its size and place; then a slider for
+//! each of the quality and the frame rate. The choices beside a row close
+//! as the pointer leaves both the menu and them.
 
 use crate::widgets::scroll_view;
 use std::{
@@ -51,6 +53,12 @@ const SEPARATOR: f32 = 17.0;
 const ROW_GAP: f32 = 2.0;
 /// Higher quality's row, with its second line.
 const TOGGLE: f32 = 44.0;
+/// The sliders' row, the two side by side: a name and value, the track,
+/// its marks' labels, and the room around them.
+const SLIDER_ROW: f32 = 72.0;
+/// The pointer is on the menu, or on the choices beside it.
+const ON_MENU: u8 = 1;
+const ON_SIDE: u8 = 2;
 /// The settings' rows among the menu's parts: the sources, the line, the
 /// rows, the button.
 const SETTINGS: usize = 2;
@@ -93,6 +101,9 @@ pub struct Share {
     audio_options: Vec<(StreamAudio, String)>,
     /// The setting whose choices show beside its row.
     pub side: Option<Setting>,
+    /// Where the pointer is, as [`ON_MENU`] and [`ON_SIDE`]: the choices
+    /// close once it's on neither.
+    over: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -165,7 +176,7 @@ impl Share {
         let toggle = if self.switching {
             0.0
         } else {
-            ROW_GAP + TOGGLE
+            ROW_GAP + SLIDER_ROW + ROW_GAP + TOGGLE
         };
         SEPARATOR + rows * controls::ITEM + (rows - 1.0) * ROW_GAP + toggle
     }
@@ -210,6 +221,9 @@ pub enum ShareEvent {
     Pick(usize),
     /// A setting's choices open beside its row, or close.
     Side(Option<Setting>),
+    /// The pointer came onto the menu (`None`) or a setting's choices
+    /// beside it, or left.
+    Over(Option<Setting>, bool),
     Audio(StreamAudio),
     Resolution(Resolution),
     Fps(u32),
@@ -418,6 +432,7 @@ pub(crate) fn list(
         audio,
         audio_options,
         side: None,
+        over: 0,
     };
     app.call.share = Some(share);
     if dialog_alone {
@@ -480,6 +495,24 @@ pub(in crate::call) fn share_event(app: &mut App, event: ShareEvent) -> Task<Mes
                 share.side = side.filter(|setting| share.settings().contains(setting));
             }
         }
+        // Off the menu onto its choices, the menu's leave comes first and
+        // closes them; the choices' coming opens them again. Off both,
+        // they close.
+        ShareEvent::Over(side, entered) => {
+            if let Some(share) = &mut app.call.share {
+                let part = if side.is_some() { ON_SIDE } else { ON_MENU };
+                share.over = if entered {
+                    share.over | part
+                } else {
+                    share.over & !part
+                };
+                if entered && side.is_some() {
+                    share.side = side;
+                } else if share.over == 0 {
+                    share.side = None;
+                }
+            }
+        }
         // A choice made beside a row closes its list. The audio's is
         // the call's at once, live or not, and remembered.
         ShareEvent::Audio(audio) => {
@@ -491,18 +524,23 @@ pub(in crate::call) fn share_event(app: &mut App, event: ShareEvent) -> Task<Mes
                 return app.sync();
             }
         }
+        // From a row's choices, which close, or a slider, which stays.
         ShareEvent::Resolution(resolution) => {
             if let Some(share) = &mut app.call.share
                 && share.supports(resolution)
             {
                 share.quality.resolution = resolution;
-                share.side = None;
+                if share.side == Some(Setting::Resolution) {
+                    share.side = None;
+                }
             }
         }
         ShareEvent::Fps(fps) => {
             if let Some(share) = &mut app.call.share {
-                share.quality.fps = fps;
-                share.side = None;
+                share.quality.fps = fps.clamp(1, 60);
+                if share.side == Some(Setting::FrameRate) {
+                    share.side = None;
+                }
             }
         }
         ShareEvent::HighQuality => {
@@ -674,6 +712,62 @@ pub(super) fn share_menu<'a>(
             ))
             .on_enter(event(ShareEvent::Side(None))),
         );
+        // The same quality and frame rate as the rows', on sliders that
+        // stop on the rows' choices.
+        let at = RESOLUTIONS
+            .iter()
+            .position(|(resolution, _)| *resolution == share.resolution())
+            .unwrap_or(RESOLUTIONS.len() - 1);
+        let quality = controls::slider(
+            "Stream quality",
+            at as u32,
+            RESOLUTIONS.len() as u32 - 1,
+            move |at| {
+                Message::Call(Event::Share(ShareEvent::Resolution(
+                    RESOLUTIONS[(at as usize).min(RESOLUTIONS.len() - 1)].0,
+                )))
+            },
+        )
+        .marks(
+            [(0, "480"), (1, "720"), (2, "1080"), (3, "1440"), (4, "Max")]
+                .into_iter()
+                .map(|(at, label)| (at, label.to_owned()))
+                .collect(),
+        )
+        .shown(share.resolution_label(share.resolution()).into_owned())
+        .view(theme);
+        // Evenly along the track, by their place among the row's.
+        let at = FRAME_RATES
+            .iter()
+            .position(|&fps| fps >= share.quality.fps)
+            .unwrap_or(FRAME_RATES.len() - 1);
+        let fps = controls::slider("FPS", at as u32, FRAME_RATES.len() as u32 - 1, move |at| {
+            Message::Call(Event::Share(ShareEvent::Fps(
+                FRAME_RATES[(at as usize).min(FRAME_RATES.len() - 1)],
+            )))
+        })
+        .marks(
+            FRAME_RATES
+                .iter()
+                .enumerate()
+                .map(|(at, fps)| (at as u32, fps.to_string()))
+                .collect(),
+        )
+        .shown(share.quality.fps.to_string())
+        .view(theme);
+        settings = settings.push(
+            mouse_area(
+                container(
+                    row![
+                        container(quality).width(Length::FillPortion(3)),
+                        container(fps).width(Length::FillPortion(2)),
+                    ]
+                    .spacing(16),
+                )
+                .padding([4, 8]),
+            )
+            .on_enter(event(ShareEvent::Side(None))),
+        );
     }
     let label = if share.switching { "Switch" } else { "Go Live" };
     let start: Element<'a, Message> = controls::action(
@@ -695,7 +789,7 @@ pub(super) fn share_menu<'a>(
     let under = share.settings_height() + 52.0;
     let tallest = (spot.y - 6.0 - 8.0 - 12.0 - under).clamp(80.0, SOURCES_TALLEST);
     // The settings' rows are the part at [`SETTINGS`].
-    column![
+    let menu = column![
         container(scroll_view(choices).height(Length::Shrink)).max_height(tallest),
         controls::menu_separator(theme),
         settings,
@@ -706,8 +800,11 @@ pub(super) fn share_menu<'a>(
             bottom: 4.0,
         }),
     ]
-    .padding(6)
-    .into()
+    .padding(6);
+    mouse_area(menu)
+        .on_enter(event(ShareEvent::Over(None, true)))
+        .on_exit(event(ShareEvent::Over(None, false)))
+        .into()
 }
 
 /// The open setting's choices, the one chosen ticked, and the place of its
@@ -899,6 +996,7 @@ mod tests {
             audio: StreamAudio::Off,
             audio_options: vec![],
             side: None,
+            over: 0,
         };
         assert_eq!(share.resolution(), Resolution::P1440);
         share.screens[0].1 = Some(SourcePreview {
