@@ -1428,12 +1428,7 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
     } else {
         theme.field
     };
-    // Discord's outline: faint, and a notch lighter with the keys.
-    let edge = if ctx.composer.focused {
-        theme.token_colour("composer-focus", faded(theme.muted, 0.55))
-    } else {
-        theme.outline_field
-    };
+    let edge = composer_edge(theme, ctx.composer.focused);
     let surface_radius = theme.surface_radius("composer", 10.0);
     let radius = if replying {
         corners([0.0, 0.0, surface_radius, surface_radius])
@@ -1662,5 +1657,43 @@ pub fn writing<'a>(ctx: crate::ctx::Ctx<'a>, which: Writing) -> &'a field::Draft
         Writing::Aside => &ctx.drafts.aside,
         Writing::NewThread => &ctx.drafts.first,
         Writing::NewPost => &ctx.forum_post.body,
+    }
+}
+
+/// The message box's outline, as Discord's: faint, and a notch lighter
+/// with the keys. On Pitch Black that notch is a dark one, not the grey
+/// other themes lift to, which shows as a bright ring on true black.
+fn composer_edge(theme: &crate::theme::Theme, focused: bool) -> iced::Color {
+    if !focused {
+        return theme.outline_field;
+    }
+    let stock = if theme.id == "pitch-black" {
+        theme.button_default_hover
+    } else {
+        faded(theme.muted, 0.55)
+    };
+    theme.token_colour("composer-focus", stock)
+}
+
+#[cfg(test)]
+mod edge_tests {
+    use super::composer_edge;
+
+    /// Pitch Black's focused message box keeps a dark outline; other
+    /// themes keep their own.
+    #[test]
+    fn pitch_blacks_message_box_has_no_bright_ring() {
+        let mut pitch = crate::theme::Theme::new("pitch-black", true);
+        pitch.muted = iced::Color::from_rgb(0.6, 0.6, 0.6);
+        pitch.button_default_hover = iced::Color::from_rgb8(0x26, 0x26, 0x2a);
+        let focused = composer_edge(&pitch, true);
+        assert!(focused.r < 0.2 && focused.g < 0.2 && focused.b < 0.2, "{focused:?}");
+        let mut other = pitch.clone();
+        other.id = "graphite".into();
+        assert_eq!(
+            composer_edge(&other, true),
+            super::faded(other.muted, 0.55),
+            "others unchanged"
+        );
     }
 }
