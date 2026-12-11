@@ -105,9 +105,10 @@ impl Application {
 
     /// Someone's menu in a voice channel, from a right click on them in its
     /// call or under it in the channel list: their menu as a member of its
-    /// server, with what the call offers, as Discord's has it. Nothing in a
-    /// DM's or a Matrix room's call, where the right click sets only their
-    /// volume.
+    /// server, with what the call offers, as Discord's has it. In a DM's
+    /// call, their profile and a DM with them, unless it's theirs already;
+    /// nothing in a Matrix room's call, where the right click sets only
+    /// their volume.
     pub fn voice_person_choices(&self, room: &str, user: &str) -> Vec<MenuChoice> {
         #[cfg(feature = "discord")]
         if self.is_member_place(room, user) {
@@ -115,7 +116,18 @@ impl Application {
             self.offer_invite(user, &mut choices);
             return choices;
         }
-        let _ = (room, user);
+        if crate::network::Network::of(room) == crate::network::Network::Discord {
+            let theirs = self
+                .state
+                .rooms
+                .iter()
+                .any(|known| known.id == room && known.person.as_deref() == Some(user));
+            let mut choices = vec![MenuChoice::Profile];
+            if !theirs && self.state.relation(user) != Relation::Me {
+                choices.push(MenuChoice::Message);
+            }
+            return choices;
+        }
         vec![]
     }
 

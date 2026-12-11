@@ -367,6 +367,18 @@ fn discord_friends_are_listed_and_messaged() {
         [MenuChoice::Message, MenuChoice::Block, MenuChoice::CopyId]
     );
 
+    // Right clicked in a DM's call: their profile, and a DM with them
+    // unless it's theirs; a Matrix room's call has none.
+    assert_eq!(
+        app.voice_person_choices("discord:@me:30", "2"),
+        [MenuChoice::Profile]
+    );
+    assert_eq!(
+        app.voice_person_choices("discord:@me:30", "3"),
+        [MenuChoice::Profile, MenuChoice::Message]
+    );
+    assert!(app.voice_person_choices("!room:matrix.org", "2").is_empty());
+
     // A friend with a DM opens it; one without has it started.
     app.dispatch(Action::MessagePerson("2".into()));
     app.apply(discord_event(snapshot(&[("30", "2")])));

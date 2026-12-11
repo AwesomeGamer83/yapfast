@@ -54,7 +54,9 @@ The call's views and what they do are in `call/`.
   middle. The zoom holds into and out of full screen and goes when
   another tile is shown large. A right click opens the person's voice
   menu, with the tile's Pop Out before Copy ID (below); this account's
-  own screen opens this account's.
+  own screen opens this account's. In a DM's call the menu starts with
+  their Profile and, unless it's their own DM, Message, above their
+  volumes.
 - A tile pops out into a window of its own from its menu, as Discord's
   client's: Pop Out Stream on a stream or the screen shared, Pop Out
   Video on a camera, Pop Out User on someone without one
