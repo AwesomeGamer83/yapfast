@@ -352,7 +352,8 @@ fn discord_friends_are_listed_and_messaged() {
         [Effect::Backend(Command::Discord(DiscordCommand::Pictures(urls)))] if urls == &["3.png"]
     ));
 
-    // With no conversation open, only a friend's DM has their profile.
+    // With no conversation open, as on the Friends screen, every friend
+    // offers their profile and a DM, with a DM already or not.
     assert_eq!(
         app.state.person_choices("2"),
         [
@@ -364,7 +365,21 @@ fn discord_friends_are_listed_and_messaged() {
     );
     assert_eq!(
         app.state.person_choices("3"),
-        [MenuChoice::Message, MenuChoice::Block, MenuChoice::CopyId]
+        [
+            MenuChoice::Profile,
+            MenuChoice::Message,
+            MenuChoice::Block,
+            MenuChoice::CopyId
+        ]
+    );
+    // And the profile opens there, as theirs, offering a DM.
+    app.dispatch(Action::ShowProfile {
+        user: "3".into(),
+        large: true,
+    });
+    assert_eq!(
+        app.state.profile.as_ref().map(|view| view.profile.id.as_str()),
+        Some("3")
     );
 
     // Right clicked in a DM's call: their profile, and a DM with them

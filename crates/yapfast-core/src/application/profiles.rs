@@ -156,14 +156,22 @@ impl Application {
             ..Default::default()
         };
         // Their DM's profile is their own; elsewhere, the open
-        // server's, as Discord shows someone clicked there.
-        let room = self
-            .state
-            .rooms
+        // server's, as Discord shows someone clicked there; with neither,
+        // as from the Friends screen, any of the account's DMs, else any
+        // room of its, which only says where to ask Discord.
+        let rooms = &self.state.rooms;
+        let room = rooms
             .iter()
             .find(|room| room.direct && room.person.as_ref() == Some(&user))
             .map(|room| room.id.clone())
-            .or_else(|| self.state.selected.clone());
+            .or_else(|| self.state.selected.clone())
+            .or_else(|| {
+                rooms
+                    .iter()
+                    .find(|room| room.direct && room.network == Network::Discord)
+                    .or_else(|| rooms.first())
+                    .map(|room| room.id.clone())
+            });
         let Some(room) = room else {
             return vec![];
         };

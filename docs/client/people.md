@@ -40,9 +40,11 @@ member list, the DMs, and the lists still to come build on it.
   they're up to, a group's members, and its
   nameplate under the pointer or while open, filling the row to its edges and
   6 px corners; a new DM offers Wave, which sends 👋.
-- A right click on a member, a DM or a message's author opens the person's
-  menu (`person_menu.rs`), built from the core's `person_choices`:
-  Profile, Mention, Message (to a friend, a listed DM, or anyone in the open
+- A right click on a member, a DM, a message's author or a friend on the
+  Friends screen opens the person's menu (`person_menu.rs`), built from the
+  core's `person_choices`: Profile (for anyone in the open conversation, any
+  friend wherever their menu opens, with a DM or not, and those blocked;
+  their profile offers Message as the menu does), Mention, Message (to a friend, a listed DM, or anyone in the open
   conversation, server channel or group DM, not blocked), Call, Add Note,
   the friend and block choices, Mute, Timeout, Kick and Ban by name, Pin,
   and Copy ID, each row with its icon (`place_menus::icon`, one for a

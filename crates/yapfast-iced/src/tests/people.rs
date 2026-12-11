@@ -2347,3 +2347,25 @@ fn a_click_on_a_dms_voice_channel_opens_the_dm() {
     let selected = app.client.state().selected.as_deref();
     assert_eq!(selected, Some("riley"), "the DM opens, not the channel");
 }
+
+/// On the Friends screen, a friend with no DM yet still offers Profile,
+/// which opens their profile there.
+#[test]
+fn a_friends_menu_on_the_friends_screen_offers_their_profile() {
+    let (mut app, _folder) = preview();
+    change(&mut app, |state| {
+        state.friends = vec![friend("7", "Ann", Presence::Online)];
+    });
+    dm_screen(&mut app, DmScreen::Friends);
+    assert!(app.client.state().dm_with("7").is_none(), "no DM with Ann yet");
+    let _ = app.update(Message::Friends(friends::Event::Menu("7".into())));
+    let rows = menu_rows(&app);
+    let profile = rows
+        .iter()
+        .position(|row| row == "Profile")
+        .unwrap_or_else(|| panic!("Profile in {rows:?}"));
+    let _ = app.update(Message::Menu(crate::menus::Event::Choose(profile)));
+    let shown = app.client.state().profile.as_ref().expect("Ann's profile opens");
+    assert_eq!(shown.profile.id, "7");
+    assert!(shows(&app, "Ann"));
+}

@@ -216,12 +216,13 @@ impl AppState {
         let me =
             self.discord_user.as_deref() == Some(user) || self.account.as_deref() == Some(user);
         let mut choices = vec![];
-        // A profile comes from a conversation: the open one, or a friend's DM;
-        // or, for someone blocked, from Discord, as their row on the Friends
-        // screen's Blocked tab offers it.
+        // A profile comes from a conversation, the open one; a friend's
+        // from the friends list wherever their menu opens, the Friends
+        // screen included, with or without a DM; or, for someone blocked,
+        // from Discord, as their row on the Friends screen's Blocked tab
+        // offers it.
         let listed = self.selected_room().is_some() && self.person(user).is_some();
-        let friend = self.friends.iter().any(|friend| friend.id == user)
-            && (self.selected.is_some() || self.dm_with(user).is_some());
+        let friend = self.friends.iter().any(|friend| friend.id == user);
         let blocked = !self.preview && self.discord_user.is_some() && self.is_blocked(user);
         if listed || friend || blocked {
             choices.push(MenuChoice::Profile);
