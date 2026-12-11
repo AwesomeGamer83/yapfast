@@ -101,8 +101,9 @@ conversation", a button drawn as a field that opens the quick switcher, as
 Discord's does,
 Friends and Requests (rows 38 px tall, in the navigation greys), "Direct
 Messages" and each DM with its person's
-presence, the voice channel they're in (a click goes to it, in its
-server) and what they're up to; a Discord DM's row, under the pointer or
+presence, the voice channel they're in (only shown: a click there, as
+anywhere on the row, opens the DM; the friends list's goes to the
+channel) and what they're up to; a Discord DM's row, under the pointer or
 while selected, has a close button (an x), which closes the DM as its menu's
 Close DM does, or for a group asks to leave it as Leave Group does; in a
 server its name, which opens the server's menu, then its pinned channels,

@@ -2311,3 +2311,39 @@ fn a_profile_from_their_own_dm_offers_a_message() {
     state.rooms = vec![std::sync::Arc::new(dm)];
     assert!(Look::new(&state, &view, None, &[], 0).can_message);
 }
+
+/// A DM's row says which voice channel its person is in, but a click on
+/// it, there too, opens the DM, not their channel.
+#[test]
+fn a_click_on_a_dms_voice_channel_opens_the_dm() {
+    use yapfast_core::{application::Navigation, chat::VoicePerson, network::Network};
+    let (mut app, _folder) = preview();
+    app.client
+        .dispatch(Action::Navigate(Navigation::DirectMessages));
+    change(&mut app, |state| {
+        for room in &mut state.rooms {
+            let room = Arc::make_mut(room);
+            if room.id == "riley" {
+                room.network = Network::Discord;
+                room.person = Some("riley".into());
+            } else if room.voice {
+                room.people = vec![VoicePerson { id: "riley".into(), name: "Riley".into(), ..Default::default() }];
+            }
+        }
+    });
+    let _ = app.sync();
+    interact(&mut app, |ui| {
+        let spot = ui
+            .find(move |candidate: iced_test::selector::Candidate<'_>| match candidate {
+                iced_test::selector::Candidate::Text { content, bounds, .. } => {
+                    (content.contains(" — ") && bounds.x < 400.0).then_some(bounds)
+                }
+                _ => None,
+            })
+            .expect("the DM's voice channel");
+        ui.point_at(spot.center());
+        ui.simulate(iced_test::simulator::click());
+    });
+    let selected = app.client.state().selected.as_deref();
+    assert_eq!(selected, Some("riley"), "the DM opens, not the channel");
+}

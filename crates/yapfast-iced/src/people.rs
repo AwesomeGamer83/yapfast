@@ -498,18 +498,37 @@ impl<'a> crate::ctx::Ctx<'a> {
 
     /// The voice channel someone is in: a speaker in the live green and the
     /// channel with its server, which brightens under the pointer; compact,
-    /// the speaker alone, the place in its tooltip. A click goes there.
+    /// the speaker alone, the place in its tooltip. A click goes there,
+    /// unless `goes` is off, as in a DM's row, whose click opens the DM.
     pub fn voice_spot(
         self,
         (room, channel, server): (&str, &str, &str),
         size: f32,
         compact: bool,
+        goes: bool,
     ) -> Element<'a, Message> {
         let theme = self.look.theme;
         let place = format!("{channel} — {server}");
         let speaker = self
             .look
             .glyph(Icon::Volume, (size + 1.0) as u32, theme.live);
+        if !goes {
+            let shown: Element<'a, Message> = if compact {
+                speaker.into()
+            } else {
+                row![speaker, crate::elide::elide(place.clone()).size(size).color(theme.muted)]
+                    .spacing(4)
+                    .align_y(Alignment::Center)
+                    .into()
+            };
+            return if compact {
+                tooltip(shown, controls::tip(theme, place), tooltip::Position::Top)
+                    .gap(6)
+                    .into()
+            } else {
+                shown
+            };
+        }
         let go = Message::Side(crate::sidebar::Event::Open(room.to_owned()));
         if compact {
             let spot = button(speaker)

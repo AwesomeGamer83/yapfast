@@ -35,8 +35,9 @@ member list, the DMs, and the lists still to come build on it.
   without a custom icon, Discord's coloured group-people placeholder for two
   members or two overlapping circular member avatars with a cutout for more, and
   an online dot while any other member is online), styled name and server
-  tag (OFFICIAL on Discord's own), the voice channel they're in (a click
-  goes to it, in its server) or what they're up to, a group's members, and its
+  tag (OFFICIAL on Discord's own), the voice channel they're in (only
+  shown: a click on it opens the DM, as on the rest of the row) or what
+  they're up to, a group's members, and its
   nameplate under the pointer or while open, filling the row to its edges and
   6 px corners; a new DM offers Wave, which sends 👋.
 - A right click on a member, a DM or a message's author opens the person's

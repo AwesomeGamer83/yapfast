@@ -698,11 +698,11 @@ fn friend_row<'a>(
     );
     let status = Status::of(friend.activity.as_deref());
     let sub: Element<'a, Message> = match (spot, status.is_empty()) {
-        (Some(spot), true) => ctx.voice_spot(spot, 13.0, false),
+        (Some(spot), true) => ctx.voice_spot(spot, 13.0, false, true),
         (spot, false) => {
             let mut line = row![].spacing(4).align_y(Alignment::Center);
             if let Some(spot) = spot {
-                line = line.push(ctx.voice_spot(spot, 13.0, true));
+                line = line.push(ctx.voice_spot(spot, 13.0, true, true));
             }
             line.push(ctx.status_line(
                 status,
