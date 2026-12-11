@@ -814,6 +814,7 @@ mod tests {
             name: name.into(),
             decoration: None,
             nickname: None,
+            aliases: Vec::new(),
             avatar: None,
             presence: Some(Presence::Online),
             activity: None,

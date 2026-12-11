@@ -337,6 +337,10 @@ pub struct Friend {
     /// The nickname this account gave them, else their name.
     pub name: String,
     pub nickname: Option<String>,
+    /// The other names they're found by: their display name, which a
+    /// nickname hides, and their username, each only where it isn't
+    /// `name`.
+    pub aliases: Vec<String>,
     /// The address of their avatar; see [`DiscordCommand::Pictures`].
     pub avatar: Option<String>,
     /// The address of the decoration they wear around it.

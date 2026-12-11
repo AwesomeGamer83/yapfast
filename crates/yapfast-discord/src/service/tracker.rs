@@ -1907,12 +1907,22 @@ impl Tracker {
             .map(|user| {
                 let known = self.presences.get(user);
                 let nickname = self.nicknames.get(user).cloned();
+                let shown = names.user_name(user);
+                let name = nickname
+                    .clone()
+                    .unwrap_or_else(|| shown.unwrap_or("Discord user").to_owned());
+                // Found by its display name and username too, each once.
+                let mut aliases = Vec::new();
+                for other in [shown, names.username(user)].into_iter().flatten() {
+                    if other != name && !aliases.iter().any(|alias| alias == other) {
+                        aliases.push(other.to_owned());
+                    }
+                }
                 Friend {
                     user_id: user.clone(),
-                    name: nickname.clone().unwrap_or_else(|| {
-                        names.user_name(user).unwrap_or("Discord user").to_owned()
-                    }),
+                    name,
                     nickname,
+                    aliases,
                     since: self.friends_since.get(user).copied(),
                     avatar: names.avatar(None, user),
                     decoration: names.decoration(None, user),
@@ -4241,6 +4251,35 @@ mod tests {
         let plate = equipped.nameplate.as_ref().unwrap();
         assert!(plate.picture.contains("/collectibles-shop/88/"));
         assert_eq!(equipped.style.map(|style| style.font), Some(3));
+    }
+
+    /// A friend is found by the nickname this account gave them, their
+    /// display name and their username: the list keeps the two it doesn't
+    /// show, each once, and nothing for a name that's only a username.
+    #[test]
+    fn friends_carry_the_names_they_are_found_by() {
+        let ready = json!({
+            "user": {"id": "1"},
+            "users": [
+                {"id": "2", "username": "zebra78", "global_name": "Caroline"},
+                {"id": "3", "username": "bob"},
+                {"id": "4", "username": "dee", "global_name": "Dee"},
+            ],
+            "relationships": [
+                {"id": "2", "type": 1, "nickname": "Cara"},
+                {"id": "3", "type": 1},
+                {"id": "4", "type": 1},
+            ],
+        });
+        let mut tracker = Tracker::from_ready("1".into(), &ready, Default::default());
+        let snapshot = tracker.snapshot();
+        let names = |id: &str| {
+            let friend = snapshot.friend_list.iter().find(|friend| friend.user_id == id).unwrap();
+            (friend.name.clone(), friend.aliases.clone())
+        };
+        assert_eq!(names("2"), ("Cara".into(), vec!["Caroline".into(), "zebra78".into()]));
+        assert_eq!(names("3"), ("bob".into(), vec![]));
+        assert_eq!(names("4"), ("Dee".into(), vec!["dee".into()]));
     }
 
     #[test]

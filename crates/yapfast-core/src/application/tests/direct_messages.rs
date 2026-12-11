@@ -280,6 +280,7 @@ fn discord_friends_are_listed_and_messaged() {
         name: name.into(),
         avatar: format!("{id}.png"),
         nickname: None,
+        aliases: Vec::new(),
         since: None,
         presence,
         activity: None,
@@ -332,6 +333,7 @@ fn discord_friends_are_listed_and_messaged() {
             id: "2".into(),
             name: "Ann".into(),
             nickname: None,
+            aliases: Vec::new(),
             avatar: Some("2.png".into()),
             presence: Some(chat::Presence::Idle),
             activity: Some("making tea".into()),
@@ -568,6 +570,7 @@ fn discord_dms(extra: Vec<yapfast_discord::service::Conversation>) -> Applicatio
         name: name.into(),
         avatar: String::new(),
         nickname: None,
+        aliases: Vec::new(),
         since: None,
         presence: None,
         activity: None,
@@ -974,6 +977,32 @@ fn a_dm_search_loads_its_results_a_page_at_a_time() {
     app.apply(indexing(false));
     let search = app.state.search.as_ref().unwrap();
     assert!(search.indexing && !search.loading && search.results.is_empty());
+}
+
+/// New Message's picker finds a friend by any of their names: the
+/// nickname this account gave them, their display name and their
+/// username.
+#[test]
+#[cfg(feature = "discord")]
+fn the_people_picker_finds_a_friend_by_any_of_their_names() {
+    let mut app = discord_dms(vec![]);
+    // Cara is "Cara" to this account; she's Caroline, @zebra78, on Discord.
+    let cara = app.state.friends.iter_mut().find(|friend| friend.id == "4").unwrap();
+    cara.nickname = Some("Cara".into());
+    cara.aliases = vec!["Caroline Quinn".into(), "zebra78".into()];
+    app.dispatch(Action::OpenNewGroup);
+    let found = |app: &mut Application, query: &str| -> Vec<String> {
+        app.dispatch(Action::AddPeopleQuery(query.into()));
+        app.state
+            .addable_friends()
+            .iter()
+            .map(|friend| friend.id.clone())
+            .collect()
+    };
+    for query in ["car", "Caroline", "quinn", "zeb", "ZEBRA78", " zebra "] {
+        assert_eq!(found(&mut app, query), ["4"], "{query:?}");
+    }
+    assert!(found(&mut app, "ebra").is_empty(), "names start with it");
 }
 
 #[test]

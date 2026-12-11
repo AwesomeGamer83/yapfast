@@ -52,6 +52,7 @@ fn friend(id: &str, name: &str, presence: Presence) -> Friend {
         name: name.into(),
         decoration: None,
         nickname: None,
+        aliases: Vec::new(),
         avatar: None,
         presence: Some(presence),
         activity: None,

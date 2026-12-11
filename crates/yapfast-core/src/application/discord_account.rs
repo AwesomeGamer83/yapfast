@@ -733,6 +733,7 @@ impl Application {
                     id: friend.user_id.clone(),
                     name: friend.name.clone(),
                     nickname: friend.nickname.clone(),
+                    aliases: friend.aliases.clone(),
                     avatar: Some(friend.avatar.clone()),
                     decoration: friend.decoration.clone(),
                     presence: friend.presence.map(discord::presence),

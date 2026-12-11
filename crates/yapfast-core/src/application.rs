@@ -1935,8 +1935,9 @@ impl AppState {
         GROUP_LIMIT.saturating_sub(members as usize)
     }
 
-    /// The friends the picker offers: those not in the DM already, whose
-    /// names start with its query, or a word of them.
+    /// The friends the picker offers: those not in the DM already, one of
+    /// whose names (nickname, display name, username) starts with its
+    /// query, or a word of it does.
     pub fn addable_friends(&self) -> Vec<&chat::Friend> {
         let Some(picker) = &self.add_people else {
             return vec![];
@@ -1952,9 +1953,13 @@ impl AppState {
             .iter()
             .filter(|friend| !present.contains(friend.id.as_str()))
             .filter(|friend| {
-                let name = friend.name.to_lowercase();
-                name.starts_with(&query)
-                    || name.split_whitespace().any(|word| word.starts_with(&query))
+                std::iter::once(&friend.name)
+                    .chain(&friend.aliases)
+                    .any(|name| {
+                        let name = name.to_lowercase();
+                        name.starts_with(&query)
+                            || name.split_whitespace().any(|word| word.starts_with(&query))
+                    })
             })
             .collect()
     }

@@ -265,6 +265,11 @@ pub struct Friend {
     /// The nickname this account gave them.
     #[serde(default)]
     pub nickname: Option<String>,
+    /// The other names they're found by: their display name, which a
+    /// nickname hides, and their username, each only where it isn't
+    /// `name`. Empty for most, with nothing held.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     /// When they became friends, in Unix milliseconds, from the
     /// relationship's `since`.
     #[serde(default)]
