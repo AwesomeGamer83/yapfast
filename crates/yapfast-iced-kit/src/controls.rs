@@ -1553,6 +1553,14 @@ impl<'a, M: Clone + 'a> Slider<'a, M> {
         // a card, a menu and a page alike; the field's doesn't on all.
         let (field, accent, knob) = (theme.button_default, theme.accent, theme.text);
         let stops: Vec<u32> = marks.iter().map(|(at, _)| *at).collect();
+        // A marked track steps by one, landing on its marks; a step past
+        // its whole length (5 on a track of three stops) would only ever
+        // reach its ends.
+        let step = if stops.is_empty() {
+            step.clamp(1, maximum.max(1))
+        } else {
+            1
+        };
         let track = iced::widget::slider(0..=maximum, value, move |value| {
             let value = if let Some(&stop) = stops.iter().min_by_key(|stop| stop.abs_diff(value)) {
                 stop

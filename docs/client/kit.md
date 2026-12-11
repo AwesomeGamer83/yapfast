@@ -320,7 +320,8 @@ and the app uses them with its one `Message`, so nothing is mapped:
   (`choice_words`), and again after the font system's version moves. The
   lines fit the room the row is given (a `responsive`), up to its widest,
   so a narrow window wraps them too. Sliders are
-  `controls::Slider` with `step`, `shown` (the value in other words),
+  `controls::Slider` with `step` (never past the track's length; one with
+  `marks` steps by one and lands on its marks), `shown` (the value in other words),
   `mark` and `inline` (no name over it and the value beside the track, for
   a `Row`'s end; the rail past the handle is the default button's grey, so
   it shows on a card). The `Unsaved` bar is an editor's bar once something changed, which

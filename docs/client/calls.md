@@ -100,8 +100,8 @@ The call's views and what they do are in `call/`.
   Resolution, Frame rate), then Higher quality's checkbox, the Stream
   quality and FPS sliders side by side, and the action button. The
   sliders set the same resolution and frame rate as the rows, stopping
-  only on their choices (a resolution above the screen's height isn't
-  taken), and stay open as they're dragged; a live stream's switch has
+  only on their choices, each reachable (15, 30 and 60 fps; the
+  resolutions the picked screen fills, then its own, Max), and stay open as they're dragged; a live stream's switch has
   neither, as it keeps its quality. The pointer on a setting's row, or a click, opens its choices
   beside the menu, level with the row, the one chosen ticked: a context
   menu's submenu, placed by the same `Place::beside`, on the right or the

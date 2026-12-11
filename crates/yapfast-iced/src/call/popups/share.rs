@@ -79,6 +79,8 @@ const RESOLUTIONS: [(Resolution, &str); 5] = [
     (Resolution::Source, "Source"),
 ];
 const FRAME_RATES: [u32; 3] = [15, 30, 60];
+/// The resolutions' marks on the slider, by [`RESOLUTIONS`]' order.
+const RESOLUTION_MARKS: [&str; 5] = ["480", "720", "1080", "1440", "Max"];
 
 /// The share menu's sources and choices.
 pub struct Share {
@@ -114,6 +116,12 @@ pub struct SourcePreview {
 }
 
 impl Share {
+    /// The listing its pictures come with.
+    #[cfg(test)]
+    pub fn count(&self) -> u64 {
+        self.count
+    }
+
     fn dimensions(&self) -> Option<(u32, u32)> {
         let preview = self.screens.get(self.pick?)?.1.as_ref()?;
         Some((preview.width, preview.height))
@@ -713,27 +721,31 @@ pub(super) fn share_menu<'a>(
             .on_enter(event(ShareEvent::Side(None))),
         );
         // The same quality and frame rate as the rows', on sliders that
-        // stop on the rows' choices.
-        let at = RESOLUTIONS
+        // stop on the rows' choices: the resolutions the source fills, and
+        // its own.
+        let steps: Vec<(Resolution, &str)> = RESOLUTIONS
+            .iter()
+            .zip(RESOLUTION_MARKS)
+            .filter(|((resolution, _), _)| share.supports(*resolution))
+            .map(|((resolution, _), mark)| (*resolution, mark))
+            .collect();
+        let at = steps
             .iter()
             .position(|(resolution, _)| *resolution == share.resolution())
-            .unwrap_or(RESOLUTIONS.len() - 1);
-        let quality = controls::slider(
-            "Stream quality",
-            at as u32,
-            RESOLUTIONS.len() as u32 - 1,
-            move |at| {
-                Message::Call(Event::Share(ShareEvent::Resolution(
-                    RESOLUTIONS[(at as usize).min(RESOLUTIONS.len() - 1)].0,
-                )))
-            },
-        )
-        .marks(
-            [(0, "480"), (1, "720"), (2, "1080"), (3, "1440"), (4, "Max")]
-                .into_iter()
-                .map(|(at, label)| (at, label.to_owned()))
-                .collect(),
-        )
+            .unwrap_or(steps.len() - 1);
+        let last = steps.len() - 1;
+        let marks = steps
+            .iter()
+            .enumerate()
+            .map(|(at, (_, mark))| (at as u32, (*mark).to_owned()))
+            .collect();
+        let chosen: Vec<Resolution> = steps.into_iter().map(|(resolution, _)| resolution).collect();
+        let quality = controls::slider("Stream quality", at as u32, last as u32, move |at| {
+            Message::Call(Event::Share(ShareEvent::Resolution(
+                chosen[(at as usize).min(last)],
+            )))
+        })
+        .marks(marks)
         .shown(share.resolution_label(share.resolution()).into_owned())
         .view(theme);
         // Evenly along the track, by their place among the row's.

@@ -2111,15 +2111,53 @@ fn the_share_menu_has_quality_and_frame_rate_sliders() {
     let share = app.call.share.as_ref().unwrap();
     assert_eq!((share.quality.fps, share.quality.resolution), (60, voice::Resolution::P720));
     assert!(shows(&app, "720p"), "the slider and the row name it");
-    // Dragged along the frame rate's track, it stops on a mark.
-    let fps = places(&app, &["FPS"])[0];
-    interact(&mut app, |ui| {
-        let track = Point::new(fps.x + 60.0, fps.y + 24.0);
-        ui.point_at(track);
-        ui.simulate(iced_test::simulator::click());
-    });
-    let fps = app.call.share.as_ref().unwrap().quality.fps;
-    assert!([15, 30, 60].contains(&fps), "{fps}");
+    // Clicked along each track, it stops on every mark: 30 fps and 720p
+    // too, not only the ends.
+    let along = |app: &mut App, label: &str, length: f32| {
+        let at = places(app, &[label])[0];
+        let mut seen = Vec::new();
+        // From the label's middle, either way along its track.
+        let mut x = -length / 2.0;
+        while x <= length / 2.0 {
+            interact(app, |ui| {
+                ui.point_at(Point::new(at.x + x, at.y + 24.0));
+                ui.simulate(iced_test::simulator::click());
+            });
+            x += 3.0;
+            let share = app.call.share.as_ref().expect("the menu stays");
+            let now = (share.quality.fps, share.quality.resolution);
+            if !seen.contains(&now) {
+                seen.push(now);
+            }
+        }
+        seen
+    };
+    let fps: Vec<u32> = along(&mut app, "FPS", 120.0).into_iter().map(|(fps, _)| fps).collect();
+    for wanted in [15, 30, 60] {
+        assert!(fps.contains(&wanted), "{wanted} fps among {fps:?}");
+    }
+    let resolutions: Vec<voice::Resolution> =
+        along(&mut app, "Stream quality", 200.0).into_iter().map(|(_, resolution)| resolution).collect();
+    for wanted in [voice::Resolution::P480, voice::Resolution::P720, voice::Resolution::P1080] {
+        assert!(resolutions.contains(&wanted), "{wanted:?} among {resolutions:?}");
+    }
+    // A 720p screen's slider stops at what it fills: 480, 720 and its own.
+    let count = app.call.share.as_ref().unwrap().count();
+    let _ = crate::call::update(
+        &mut app,
+        Event::Share(ShareEvent::Picture(
+            count,
+            Source::Display(1),
+            crate::call::popups::share::SourcePreview {
+                handle: iced::widget::image::Handle::from_rgba(1, 1, vec![0; 4]),
+                width: 1280,
+                height: 720,
+            },
+        )),
+    );
+    let _ = crate::call::update(&mut app, Event::Share(ShareEvent::Pick(0)));
+    assert!(shows(&app, "720") && shows(&app, "Max"));
+    assert!(!shows(&app, "1080") && !shows(&app, "1440"), "past what it fills");
 }
 
 /// Where the DM call panel's grip shows, down the window at `x`: the rows
