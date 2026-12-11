@@ -317,6 +317,9 @@ pub enum Control {
     Switch(Source),
     /// Change outgoing audio independently of the picture.
     Audio(StreamAudio),
+    /// Send frames fitting `width` by `height`, `fps` a second, from the
+    /// next frame: the stream goes on, its encoder opened again at them.
+    Quality { width: u32, height: u32, fps: u32 },
     /// Play a watched stream's sound, or not, as being deafened changes.
     Hear(bool),
     /// Play a watched stream's or a video's sound this loud.
@@ -516,6 +519,7 @@ fn serve(mut input: Box<dyn BufRead + Send>, report: &mut dyn FnMut(Report)) {
                 audio_error: None,
                 video: None,
                 fps,
+                bounds: (width, height),
                 effort,
                 hardware: hardware.then_some(gpu_effort),
                 enhanced_preview,
@@ -531,7 +535,7 @@ fn serve(mut input: Box<dyn BufRead + Send>, report: &mut dyn FnMut(Report)) {
             report(Report::Ready);
             match source {
                 Source::TestPattern => test_pattern(sink, width, height, &stop, report),
-                source => capture_screen(source, sink, width, height, &stop, report),
+                source => capture_screen(source, sink, &stop, report),
             }
         }
         Job::Watch {
@@ -606,6 +610,9 @@ struct Sink {
     audio_error: Option<String>,
     video: Option<Video>,
     fps: u32,
+    /// What each picture is fitted in before it's sent: the stream's
+    /// resolution, as [`Control::Quality`] changes it.
+    bounds: (u32, u32),
     effort: Effort,
     hardware: Option<Effort>,
     enhanced_preview: bool,
@@ -909,6 +916,20 @@ impl Sink {
             match control {
                 Control::Send(server) => self.server = Some(server),
                 Control::Switch(source) => switch = Some(source),
+                Control::Quality { width, height, fps } => {
+                    self.bounds = (width, height);
+                    let fps = fps.clamp(1, 60);
+                    if fps != self.fps {
+                        self.fps = fps;
+                        self.next_local_preview = None;
+                        if let Some(video) = self.video.as_mut() {
+                            // The next frame opens it again at this rate,
+                            // starting on a keyframe; Discord is told.
+                            video.encoder = None;
+                            video.sender.set_fps(fps);
+                        }
+                    }
+                }
                 Control::Audio(audio) => {
                     self.sound = audio;
                     if let Some(video) = self.video.as_mut() {
@@ -1208,11 +1229,11 @@ fn test_pattern(
 ) -> Result<()> {
     let (width, height) = (width.min(640), height.min(360));
     report(Report::Sharing { width, height });
-    let started = Instant::now();
+    let (mut started, mut fps) = (Instant::now(), sink.fps);
     let mut frame = 0u64;
     let mut rgba = vec![0; (width * height * 4) as usize];
     let mut picture = I420Buffer::new(width, height);
-    while next_frame(started, frame, sink.fps, stop) {
+    while next_frame(started, frame, fps, stop) {
         let shift = (frame * 4) as u32;
         for (index, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (x, y) = (index as u32 % width, index as u32 / width);
@@ -1239,9 +1260,13 @@ fn test_pattern(
         );
         sink.captured = Some(("test pattern", width, height));
         sink.frame(&picture)?;
-        // Colour bars are all it shares.
+        // Colour bars are all it shares, at their own size; a new frame
+        // rate paces from now.
         let _switch = sink.check(report)?;
         frame += 1;
+        if sink.fps != fps {
+            (fps, started, frame) = (sink.fps, Instant::now(), 0);
+        }
     }
     Ok(())
 }
@@ -1291,18 +1316,16 @@ struct Captured {
 fn capture_screen(
     source: Source,
     sink: Sink,
-    max_width: u32,
-    max_height: u32,
     stop: &AtomicBool,
     report: &mut dyn FnMut(Report),
 ) -> Result<()> {
-    let fps = sink.fps;
+    let mut fps = sink.fps;
     let sink = Arc::new(Mutex::new(sink));
-    let mut capture = Capture::start(source, &sink, max_width, max_height)?;
+    let mut capture = Capture::start(source, &sink)?;
     // A screen, window or camera to share in its place, until it gives a
     // picture.
     let mut switching: Option<Capture> = None;
-    let started = Instant::now();
+    let mut started = Instant::now();
     let mut frame = 0u64;
     let mut reported = None;
     while next_frame(started, frame, fps, stop) {
@@ -1344,14 +1367,18 @@ fn capture_screen(
                 }
             }
         }
-        let switch = sink
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .check(report)?;
+        let (switch, rate) = {
+            let mut sink = sink.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            (sink.check(report)?, sink.fps)
+        };
+        // A new frame rate paces from now.
+        if rate != fps {
+            (fps, started, frame) = (rate, Instant::now(), 0);
+        }
         if let Some(source) = switch {
             // A switch asked for while another waits replaces it.
             switching = None;
-            match Capture::start(source, &sink, max_width, max_height) {
+            match Capture::start(source, &sink) {
                 Ok(next) => switching = Some(next),
                 Err(error) => tracing::warn!(
                     error = format!("{error:#}"),
@@ -1400,17 +1427,12 @@ struct Capture {
 }
 
 impl Capture {
-    /// Starts capturing `source`, fitting its frames in `max_width` by
-    /// `max_height`; where [`portal_picks`], a screen or window the system's
-    /// dialog picks.
-    fn start(
-        source: Source,
-        sink: &Arc<Mutex<Sink>>,
-        max_width: u32,
-        max_height: u32,
-    ) -> Result<Self> {
+    /// Starts capturing `source`, fitting its frames in the sink's bounds
+    /// as they are at each frame; where [`portal_picks`], a screen or
+    /// window the system's dialog picks.
+    fn start(source: Source, sink: &Arc<Mutex<Sink>>) -> Result<Self> {
         if let Source::Camera(id) = &source {
-            return Self::camera(id, sink, max_width, max_height);
+            return Self::camera(id, sink);
         }
         use livekit::webrtc::desktop_capturer::{
             CaptureError, DesktopCaptureSourceType, DesktopCapturer, DesktopCapturerOptions,
@@ -1460,17 +1482,17 @@ impl Capture {
                 Ok(frame) => {
                     let mut picture = picture_of(&frame);
                     let (width, height) = (picture.width(), picture.height());
-                    let size = fit(width, height, (max_width, max_height));
-                    if size != (width, height) {
-                        picture = picture.scale(size.0 as i32, size.1 as i32);
-                    }
                     let taken = {
                         let mut sink = into.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let size = fit(width, height, sink.bounds);
+                        if size != (width, height) {
+                            picture = picture.scale(size.0 as i32, size.1 as i32);
+                        }
                         sink.captured = Some((what, width, height));
-                        sink.frame(&picture)
+                        sink.frame(&picture).map(|()| size)
                     };
                     match taken {
-                        Ok(()) => seen.size = Some(size),
+                        Ok(size) => seen.size = Some(size),
                         Err(error) => seen.failed = Some(format!("{error:#}")),
                     }
                 }
@@ -1491,11 +1513,11 @@ impl Capture {
 
     /// Films with the camera `id` into the sink, at the stream's size and
     /// frame rate at most. Each picture goes into a buffer kept for the next.
-    fn camera(id: &str, sink: &Arc<Mutex<Sink>>, max_width: u32, max_height: u32) -> Result<Self> {
-        let fps = sink
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .fps;
+    fn camera(id: &str, sink: &Arc<Mutex<Sink>>) -> Result<Self> {
+        let (fps, (max_width, max_height)) = {
+            let sink = sink.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            (sink.fps, sink.bounds)
+        };
         let captured = Arc::new(Mutex::new(Captured::default()));
         let (into, seen) = (sink.clone(), captured.clone());
         let mut kept: Option<I420Buffer> = None;
@@ -1512,19 +1534,20 @@ impl Capture {
                 }
                 let picture = kept.as_mut().expect("made above");
                 copy_planes(frame, picture);
-                // The camera fits the stream already; an odd size, which
-                // codecs can't take, loses a row or a column.
-                let fitted = fit(size.0, size.1, (max_width, max_height));
-                let scaled =
-                    (fitted != size).then(|| picture.scale(fitted.0 as i32, fitted.1 as i32));
+                // The camera fits the stream as it opened; an odd size,
+                // which codecs can't take, loses a row or a column, and a
+                // smaller resolution chosen since is fitted here.
                 let taken = {
                     let mut sink = into.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    let fitted = fit(size.0, size.1, sink.bounds);
+                    let scaled =
+                        (fitted != size).then(|| picture.scale(fitted.0 as i32, fitted.1 as i32));
                     sink.captured = Some(("camera", size.0, size.1));
-                    sink.frame(scaled.as_ref().unwrap_or(picture))
+                    sink.frame(scaled.as_ref().unwrap_or(picture)).map(|()| fitted)
                 };
                 let mut seen = seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 match taken {
-                    Ok(()) => seen.size = Some(fitted),
+                    Ok(fitted) => seen.size = Some(fitted),
                     Err(error) => seen.failed = Some(format!("{error:#}")),
                 }
             }),
@@ -2282,6 +2305,49 @@ mod tests {
         assert_eq!(fit(801, 601, (1280, 720)), (800, 600), "never larger");
     }
 
+    /// A quality change takes the stream's frame rate and the bounds its
+    /// pictures are fitted in, from the next frame, without stopping it.
+    #[test]
+    fn a_quality_change_takes_the_frame_rate_and_size() {
+        let frames = Frames::create(PREVIEW_WIDTH, PREVIEW_HEIGHT).unwrap();
+        let (controls, received) = channel::channel();
+        let mut sink = Sink {
+            writer: Writer::open(&frames.path().unwrap()).unwrap(),
+            controls: received,
+            server: None,
+            sound: StreamAudio::Off,
+            audio_error: None,
+            video: None,
+            fps: 30,
+            bounds: Resolution::P1080.bounds(),
+            effort: Effort::Light,
+            hardware: None,
+            enhanced_preview: false,
+            next_local_preview: None,
+            preview_scratch: Vec::new(),
+            started: Instant::now(),
+            streaming: false,
+            preview_due: None,
+            thumbnail: None,
+            lost: None,
+            captured: None,
+        };
+        let (width, height) = Resolution::P720.bounds();
+        controls
+            .send(Control::Quality { width, height, fps: 60 })
+            .unwrap();
+        assert_eq!(sink.check(&mut |_| {}).unwrap(), None, "no switch");
+        assert_eq!((sink.fps, sink.bounds), (60, (width, height)));
+        // A screen's 2560 by 1440 is fitted to 720p from then on.
+        assert_eq!(fit(2560, 1440, sink.bounds), (1280, 720));
+        // Past 60 isn't taken.
+        controls
+            .send(Control::Quality { width, height, fps: 144 })
+            .unwrap();
+        sink.check(&mut |_| {}).unwrap();
+        assert_eq!(sink.fps, 60);
+    }
+
     /// With the GPU, AV1 and H265 before H264 where they open, and an
     /// encoder for the first; without it, H264 alone, on x264.
     #[test]
@@ -2296,6 +2362,7 @@ mod tests {
             audio_error: None,
             video: None,
             fps: 30,
+            bounds: (320, 180),
             effort: Effort::Light,
             hardware: Some(Effort::Light),
             enhanced_preview: false,
@@ -2334,6 +2401,7 @@ mod tests {
             audio_error: None,
             video: None,
             fps: 30,
+            bounds: (1920, 1080),
             effort: Effort::Light,
             hardware: None,
             enhanced_preview: false,
@@ -2409,6 +2477,7 @@ mod tests {
             audio_error: None,
             video: None,
             fps: 30,
+            bounds: (1920, 1080),
             effort: Effort::Light,
             hardware: None,
             enhanced_preview: false,
@@ -2456,6 +2525,7 @@ mod tests {
             audio_error: None,
             video: None,
             fps: 30,
+            bounds: (1920, 1080),
             effort: Effort::Light,
             hardware: None,
             enhanced_preview: false,
@@ -2497,6 +2567,7 @@ mod tests {
             audio_error: None,
             video: None,
             fps: 30,
+            bounds: (1920, 1080),
             effort: Effort::Light,
             hardware: None,
             enhanced_preview: false,
@@ -2530,6 +2601,7 @@ mod tests {
             audio_error: None,
             video: None,
             fps: 30,
+            bounds: (1920, 1080),
             effort: Effort::Light,
             hardware: None,
             enhanced_preview: false,

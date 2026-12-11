@@ -168,25 +168,27 @@ impl Share {
         }
     }
 
-    /// The settings with a row, in the rows' order: a stream that's live
-    /// keeps its quality, so only its audio changes.
+    /// The settings with a row, in the rows' order: a live stream's
+    /// change at once, the stream going on.
     fn settings(&self) -> &'static [Setting] {
-        if self.switching {
-            &[Setting::Audio]
-        } else {
-            &[Setting::Audio, Setting::Resolution, Setting::FrameRate]
-        }
+        &[Setting::Audio, Setting::Resolution, Setting::FrameRate]
     }
 
-    /// How tall the settings' rows are together, the line over them too.
+    /// How tall the settings' rows are together, the line over them too:
+    /// the sliders always, Higher quality before a stream starts, as its
+    /// encoder's effort is chosen then.
     fn settings_height(&self) -> f32 {
         let rows = self.settings().len() as f32;
-        let toggle = if self.switching {
-            0.0
-        } else {
-            ROW_GAP + SLIDER_ROW + ROW_GAP + TOGGLE
-        };
-        SEPARATOR + rows * controls::ITEM + (rows - 1.0) * ROW_GAP + toggle
+        let toggle = if self.switching { 0.0 } else { ROW_GAP + TOGGLE };
+        SEPARATOR + rows * controls::ITEM + (rows - 1.0) * ROW_GAP + ROW_GAP + SLIDER_ROW + toggle
+    }
+
+    /// A live stream's quality, as the menu has it now.
+    fn live_quality(&self) -> Command {
+        Command::StreamQuality {
+            quality: self.quality,
+            effective_resolution: self.resolution(),
+        }
     }
 
     /// What `setting` is set to, as its row names it.
@@ -533,21 +535,35 @@ pub(in crate::call) fn share_event(app: &mut App, event: ShareEvent) -> Task<Mes
             }
         }
         // From a row's choices, which close, or a slider, which stays.
+        // While live, the stream takes it at once, and it's remembered.
         ShareEvent::Resolution(resolution) => {
             if let Some(share) = &mut app.call.share
                 && share.supports(resolution)
             {
+                let changed = share.quality.resolution != resolution;
                 share.quality.resolution = resolution;
                 if share.side == Some(Setting::Resolution) {
                     share.side = None;
+                }
+                if changed && share.switching {
+                    let live = share.live_quality();
+                    app.client.dispatch(Action::Voice(live));
+                    return app.sync();
                 }
             }
         }
         ShareEvent::Fps(fps) => {
             if let Some(share) = &mut app.call.share {
-                share.quality.fps = fps.clamp(1, 60);
+                let fps = fps.clamp(1, 60);
+                let changed = share.quality.fps != fps;
+                share.quality.fps = fps;
                 if share.side == Some(Setting::FrameRate) {
                     share.side = None;
+                }
+                if changed && share.switching {
+                    let live = share.live_quality();
+                    app.client.dispatch(Action::Voice(live));
+                    return app.sync();
                 }
             }
         }
@@ -720,6 +736,8 @@ pub(super) fn share_menu<'a>(
             ))
             .on_enter(event(ShareEvent::Side(None))),
         );
+    }
+    {
         // The same quality and frame rate as the rows', on sliders that
         // stop on the rows' choices: the resolutions the source fills, and
         // its own.

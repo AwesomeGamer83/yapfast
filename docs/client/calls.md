@@ -101,8 +101,11 @@ The call's views and what they do are in `call/`.
   quality and FPS sliders side by side, and the action button. The
   sliders set the same resolution and frame rate as the rows, stopping
   only on their choices, each reachable (15, 30 and 60 fps; the
-  resolutions the picked screen fills, then its own, Max), and stay open as they're dragged; a live stream's switch has
-  neither, as it keeps its quality. The pointer on a setting's row, or a click, opens its choices
+  resolutions the picked screen fills, then its own, Max), and stay open as they're dragged. While
+  sharing, the menu (its button Switch) has the same rows and sliders,
+  less Higher quality, whose encoder effort is chosen as the stream
+  starts: a resolution or frame rate chosen there goes to the stream at
+  once (`voice::Command::StreamQuality`), which goes on. The pointer on a setting's row, or a click, opens its choices
   beside the menu, level with the row, the one chosen ticked: a context
   menu's submenu, placed by the same `Place::beside`, on the right or the
   left without room. The menu neither moves nor changes size for them.

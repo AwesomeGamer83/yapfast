@@ -1436,12 +1436,23 @@ fn stream_audio_can_change_while_sharing_without_picking_a_new_source() {
     );
     assert_eq!(app.call.popup, Some(Popup::Share));
     assert_eq!(app.call.share.as_ref().and_then(|share| share.pick), None);
-    // A live stream keeps its quality: only the audio has a row, whose
-    // choices say they apply at once.
+    // A live stream's audio, resolution and frame rate change at once,
+    // on their rows and sliders; Higher quality waits for the next stream.
     assert!(shows(&app, "Audio") && shows(&app, "Switch"));
-    for hidden in ["Resolution", "Frame rate", "Higher quality"] {
-        assert!(!super::present(&app, hidden), "{hidden}");
+    for row in ["Resolution", "Frame rate", "Stream quality", "FPS"] {
+        assert!(shows(&app, row), "{row}");
     }
+    assert!(!super::present(&app, "Higher quality"));
+    let fps = |app: &App| app.client.state().voice.quality.fps;
+    let wanted = if fps(&app) == 60 { 15 } else { 60 };
+    let _ = crate::call::update(&mut app, Event::Share(crate::call::ShareEvent::Fps(wanted)));
+    assert_eq!(fps(&app), wanted, "the stream takes it, live");
+    let _ = crate::call::update(
+        &mut app,
+        Event::Share(crate::call::ShareEvent::Resolution(voice::Resolution::P720)),
+    );
+    assert_eq!(app.client.state().voice.quality.resolution, voice::Resolution::P720);
+    assert_eq!(app.call.popup, Some(Popup::Share), "the menu stays");
     point_at(&mut app, "Audio");
     assert!(shows(&app, "Changes apply immediately"));
     interact(&mut app, |ui| {
@@ -2096,7 +2107,7 @@ fn the_share_menus_choices_close_as_the_pointer_leaves() {
 }
 
 /// The quality and frame rate are sliders in the menu too, stopping on
-/// the rows' choices, and a live stream's switch has neither.
+/// the rows' choices.
 #[test]
 fn the_share_menu_has_quality_and_frame_rate_sliders() {
     use crate::call::ShareEvent;

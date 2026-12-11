@@ -475,6 +475,14 @@ pub enum Command {
     /// Change outgoing audio without restarting the video. The choice is
     /// remembered for next time.
     StreamAudio(StreamAudio),
+    /// Change a live stream's resolution and frame rate without restarting
+    /// it, from its next frame; remembered for next time, as
+    /// [`Command::GoLive`]'s quality is.
+    StreamQuality {
+        quality: StreamQuality,
+        /// The resolution applied to what's shared.
+        effective_resolution: Resolution,
+    },
     /// Share the screen or window picked last in place of the one shared,
     /// keeping the stream; in a Wayland session, what the system's dialog picks.
     SwitchLive,
@@ -664,6 +672,10 @@ async fn worker(
             }
             Command::StreamAudio(audio) => {
                 state.share_audio(audio);
+                Chosen::write(remembered.as_deref(), &state);
+            }
+            Command::StreamQuality { quality, .. } => {
+                state.quality = quality;
                 Chosen::write(remembered.as_deref(), &state);
             }
             Command::Camera(id) => {

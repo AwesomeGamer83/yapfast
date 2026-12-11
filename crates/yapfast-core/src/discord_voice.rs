@@ -748,6 +748,17 @@ pub(crate) async fn call(
                                 state.error = Some(format!("Could not change stream audio: {error:#}"));
                             }
                         }
+                        Some(Command::StreamQuality { quality, effective_resolution }) => {
+                            state.quality = quality;
+                            Chosen::write(remembered, state);
+                            if let Some(going) = share.as_mut() {
+                                let (width, height) = effective_resolution.bounds();
+                                let control = stream_worker::Control::Quality { width, height, fps: quality.fps };
+                                if let Err(error) = going.worker.tell(&control) {
+                                    tracing::warn!(error = format!("{error:#}"), "could not change the stream's quality");
+                                }
+                            }
+                        }
                         Some(Command::GoLive { quality, effective_resolution }) => {
                             if share.is_none() {
                                 state.quality = quality;

@@ -8,7 +8,7 @@ use std::{
     collections::{HashMap, VecDeque},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         mpsc as channel,
     },
     time::Duration,
@@ -181,6 +181,8 @@ struct Shared {
     /// streamer for one.
     keyframe: AtomicBool,
     size: Mutex<(u32, u32)>,
+    /// Sending: the frames a second announced and paced for.
+    fps: AtomicU32,
     /// Sending: the bit/s to encode at, as [`Controller`] decides.
     target: AtomicU64,
     /// Sending: the codecs offered, most wanted first, and whether that
@@ -210,6 +212,7 @@ impl Shared {
             link: Mutex::new(Link::Connecting),
             keyframe: AtomicBool::new(true),
             size: Mutex::new(size),
+            fps: AtomicU32::new(30),
             target: AtomicU64::new(congestion::start(max_bitrate(size.1).into())),
             offers: Mutex::new(vec![SEND_CODEC]),
             offers_changed: Notify::new(),
@@ -284,6 +287,7 @@ impl StreamSender {
     ) -> Result<Self> {
         let (user, channel, _) = ids(&server)?;
         let shared = Shared::new((width, height));
+        shared.fps.store(fps, Ordering::Relaxed);
         *lock(&shared.offers) = offers;
         // A few frames of slack; beyond that the network can't keep up.
         let (frames, receiver) = mpsc::channel(4);
@@ -317,6 +321,11 @@ impl StreamSender {
     /// Announces a new frame size with the next frame.
     pub fn resize(&self, width: u32, height: u32) {
         *lock(&self.shared.size) = (width, height);
+    }
+
+    /// Announces a new frame rate with the next frame, and paces for it.
+    pub fn set_fps(&self, fps: u32) {
+        self.shared.fps.store(fps.max(1), Ordering::Relaxed);
     }
 
     /// Whether the next frame should be a keyframe: at the start, after
@@ -656,6 +665,8 @@ async fn send(
     mut sounds: mpsc::Receiver<Sound>,
 ) -> Result<()> {
     let identity = identity(server, user, channel);
+    // As started, until `StreamSender::set_fps` changes it.
+    let mut fps = fps;
     // Keep the exact offer sent in Select Protocol to validate Discord's reply.
     let offered = lock(&shared.offers).clone();
     let mut connection = open(server, user, channel, send_codecs(&offered, &[])).await?;
@@ -740,10 +751,14 @@ async fn send(
                                 Ordering::Relaxed,
                             );
                             let wanted = *lock(&shared.size);
-                            if wanted != size {
-                                size = wanted;
+                            let wanted_fps = shared.fps.load(Ordering::Relaxed);
+                            if wanted != size || wanted_fps != fps {
+                                let resized = wanted != size;
+                                (size, fps) = (wanted, wanted_fps);
                                 send_json(&mut connection.ws, 12, video_attributes(ssrc, video, rtx, size, fps)).await?;
-                                if let Some(reason) = pacing.set_cap(max_bitrate(size.1).into(), std::time::Instant::now()) {
+                                if resized
+                                    && let Some(reason) = pacing.set_cap(max_bitrate(size.1).into(), std::time::Instant::now())
+                                {
                                     retarget(&pacing, reason, None);
                                 }
                             }

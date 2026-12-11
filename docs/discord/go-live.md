@@ -197,7 +197,12 @@ Discord's Go Live dialog (`id:"resolution"`, `id:"frame-rate"`).
 Larger screens, and those of another shape, are scaled down to fit. Yapfast
 caps them at the bitrates Discord's client uses: at most 3.5 Mbit/s up to 720p
 and 9 Mbit/s above, the cap op 12 announces, with the frame rate as its
-`max_framerate`. Discord's client allows accounts without Nitro 720p30, but
+`max_framerate`. A live stream's resolution and frame rate change without
+restarting it: the worker's `Control::Quality` line sets the bounds each
+picture is fitted in and the frame rate the capture is paced at, the encoder
+opens again at them with the next frame (a keyframe), and the sender
+announces the size and `max_framerate` with op 12 again, pacing at the new
+rate. Discord's client allows accounts without Nitro 720p30, but
 trials 1080p30 at 3.5 or 5 Mbit/s for them. The worker converts captured
 frames to I420 with libyuv, scales them with libyuv's filtering scaler, and
 encodes those; the preview is the same picture scaled down to the size the
