@@ -32,6 +32,8 @@ const SHOWN: usize = 8;
 const LIST: &str = "command-list";
 /// A pill's height.
 const PILL: f32 = 26.0;
+/// The widest an option's pill gets, its text cut off at its edge.
+const PILL_WIDEST: f32 = 360.0;
 
 /// Enter with a command being written: a file option without its file
 /// asks for one; otherwise the core runs it (`Action::Send`).
@@ -328,13 +330,26 @@ pub fn command_pills<'a>(ctx: crate::ctx::Ctx<'a>) -> Element<'a, Message> {
             text(format!("{}:", option.name))
                 .size(13)
                 .font(SEMIBOLD)
-                .color(theme.muted),
+                .color(theme.muted)
+                .wrapping(text::Wrapping::None),
         );
+        // On one line, cut off at the pill's edge: a long link would wrap
+        // out of it. The field under the pills shows all of it.
         if !value.is_empty() {
-            face = face.push(text(value.clone()).size(13).color(theme.text));
+            face = face.push(
+                text(value.clone())
+                    .size(13)
+                    .color(theme.text)
+                    .wrapping(text::Wrapping::None),
+            );
         }
         if let Some(error) = &error {
-            face = face.push(text(error.clone()).size(12).color(theme.danger_text));
+            face = face.push(
+                text(error.clone())
+                    .size(12)
+                    .color(theme.danger_text)
+                    .wrapping(text::Wrapping::None),
+            );
         }
         let edge = if error.is_some() {
             theme.danger
@@ -355,7 +370,9 @@ pub fn command_pills<'a>(ctx: crate::ctx::Ctx<'a>) -> Element<'a, Message> {
             button(
                 container(face)
                     .height(Length::Fill)
-                    .align_y(Alignment::Center),
+                    .max_width(PILL_WIDEST)
+                    .align_y(Alignment::Center)
+                    .clip(true),
             )
             .padding([0, 6])
             .height(PILL)

@@ -1010,3 +1010,39 @@ fn a_voice_message_starts_from_the_plus_menu() {
                 && row.act == crate::menus::MenuAct::VoiceMessage)
     );
 }
+
+/// A long option, a link, shows on one line in its pill, cut off at its
+/// edge rather than wrapping out of it.
+#[test]
+fn a_long_command_option_is_cut_off_at_its_pills_edge() {
+    use iced_test::selector::Candidate;
+    let (mut app, _folder) = with_commands(0);
+    interact(&mut app, |ui| {
+        ui.click("/echo").expect("echo in the list");
+    });
+    let long = format!("https://example.com/{}", "a-very-long-path-".repeat(12));
+    assert!(app.client.state().command_draft().is_some(), "echo is written");
+    // The composer writes the focused option.
+    app.client
+        .dispatch(yapfast_core::application::Action::SetDraft(long.clone()));
+    let _ = app.sync();
+    let mut ui = Simulator::with_size(iced::Settings::default(), app.shell.frame, app.view());
+    let mut shown = Vec::new();
+    let _ = ui.find(|candidate: Candidate<'_>| {
+        if let Candidate::Text { content, bounds, visible_bounds, .. } = candidate
+            && content.contains("example.com")
+        {
+            if let Some(visible) = visible_bounds && content == long {
+                shown.push((bounds, visible));
+            }
+        }
+        None::<()>
+    });
+    // The pill's is the topmost, over the field's.
+    let (bounds, visible) = shown
+        .into_iter()
+        .min_by(|a, b| a.0.y.total_cmp(&b.0.y))
+        .expect("the option's value shows");
+    assert!(bounds.height < 20.0, "one line: {bounds:?}");
+    assert!(visible.width < 360.0, "cut off: {visible:?}");
+}

@@ -85,7 +85,9 @@ the composer (or says they're coming, or that none match), each with its
 app's icon and name, eight rows in view and the rest a wheel away (only
 the rows near the view are built; Up and Down scroll it to keep the lit
 one in view); one taken, or its whole name and a space typed, shows
-its options as pills over the text, which writes the focused one, and the
+its options as pills over the text, which writes the focused one (each
+pill on one line, at most 360 px, a long value such as a link cut off at
+its edge; the text under them shows all of it), and the
 list offers that option's values. Tab and Shift+Tab move between the
 pills, a click takes one (a file's opens the file dialog), Enter runs the
 command (or asks for a file option's file), Escape closes the list and
