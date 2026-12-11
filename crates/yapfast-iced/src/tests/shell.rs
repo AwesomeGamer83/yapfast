@@ -1314,3 +1314,26 @@ fn the_message_loggers_button_opens_it_from_anywhere() {
     let _ = app.update(Message::Bar(window_bar::Event::Logger));
     assert!(app.logger.open, "open from a server's channel");
 }
+
+/// The inbox's messages show their authors' avatars: it asks for them as
+/// the timeline does, not only for its rooms' icons.
+#[test]
+fn the_inboxs_messages_ask_for_their_authors_avatars() {
+    let (mut app, _folder) = preview();
+    own_bar(&mut app);
+    let _ = app.update(Message::Rail(crate::rail::Event::Server("coop".into())));
+    unread(&mut app, "games", 2);
+    let _ = app.update(Message::Bar(window_bar::Event::Inbox));
+    let url = "https://cdn.example/avatars/riley.png";
+    let inbox = app.inbox.as_mut().expect("open");
+    let line = inbox
+        .shown
+        .values_mut()
+        .flat_map(|shown| &mut shown.lines)
+        .find(|line| line.starts)
+        .expect("a message in the inbox");
+    let mut message = (*line.found.message).clone();
+    message.avatar = Some(url.into());
+    line.found.message = Arc::new(message);
+    assert!(app.pictures_shown(false).iter().any(|shown| shown == url));
+}

@@ -1097,6 +1097,30 @@ const MENTION_ROWS: usize = 30;
 /// The inbox's rows for its tab, from what the client already knows:
 /// the channels and conversations with unread messages, muted ones only
 /// for a mention, or those that mention this account.
+/// The pictures the open inbox shows: its rooms', and the avatars of the
+/// messages in its tabs; none while it's closed.
+pub fn inbox_pictures(app: &App) -> impl Iterator<Item = &str> {
+    let inbox = app.inbox.as_ref();
+    let blocks = inbox.into_iter().flat_map(|inbox| &inbox.blocks);
+    let lines = inbox
+        .into_iter()
+        .flat_map(|inbox| inbox.shown.values())
+        .flat_map(|shown| &shown.lines)
+        .filter(|line| line.starts)
+        .map(|line| &line.found.message);
+    let mentions = inbox
+        .into_iter()
+        .flat_map(|inbox| &inbox.mentions)
+        .map(|row| &row.message);
+    blocks
+        .filter_map(|block| block.picture.as_deref())
+        .chain(
+            lines
+                .chain(mentions)
+                .filter_map(|message| message.avatar.as_deref()),
+        )
+}
+
 pub fn inbox_sync(app: &mut App) {
     if app.inbox.is_none() {
         // The Unreads tab's messages go with it.

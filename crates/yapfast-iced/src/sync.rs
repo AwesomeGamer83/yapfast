@@ -1167,6 +1167,9 @@ impl App {
         for url in crate::members::activity_pictures(self) {
             want(Some(url));
         }
+        for url in crate::window_bar::inbox_pictures(self) {
+            want(Some(url));
+        }
         for url in crate::header_popovers::popover_pictures(self)
             .into_iter()
             .chain(crate::forum::forum_pictures(self))

@@ -699,7 +699,9 @@ the account's own message, isn't one. It keeps up to 100 of each in
 memory, one per message, and shows the newest 30 as a pinned message or a
 search result shows: the author's name, colour and avatar in their server,
 and the message's text, files and embeds, their pictures coming when they
-show. Nothing is acknowledged at Discord, so the inbox there stays as it
+show. While the inbox is open, its rooms' icons and its messages'
+avatars, in both tabs, are asked for with the window's other pictures
+(`window_bar::inbox_pictures`). Nothing is acknowledged at Discord, so the inbox there stays as it
 is.
 
 The tab's Filter button (Discord's `navId:"mentions-filter"` menu) holds
