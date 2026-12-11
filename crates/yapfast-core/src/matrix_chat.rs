@@ -613,6 +613,8 @@ impl Matrix {
             Command::Pin { .. } | Command::SuppressEmbeds { .. } => {}
             // Matrix's attachments have no address, which copying asks for.
             Command::CopyAttachment { .. } => {}
+            // Matrix keeps no message log.
+            Command::Unlog { .. } => {}
             Command::Delete { room, item } => {
                 let result = match (active_timeline(open.as_ref(), &room), parse_item(&item)) {
                     (Some(timeline), Some(id)) => timeline.redact(&id, None).await.map_err(|_| ()),

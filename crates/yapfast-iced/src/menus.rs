@@ -250,6 +250,8 @@ pub enum MenuAct {
     Delete,
     /// Delete without asking, as Shift and the hover bar's Delete do.
     DeleteNow,
+    /// Remove from history: a deleted message the logger kept, taken out.
+    Unlog,
     Field(crate::composer::Writing, MenuEdit),
     /// The composer's + menu.
     Upload,
@@ -580,10 +582,28 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     let Some(message) = crate::timeline::row_message(app, index).cloned() else {
         return Task::none();
     };
-    if message.deleted {
-        return Task::none();
-    }
     let row = MenuRow::new;
+    // A deleted message the logger kept: its text and id to copy, and a way
+    // to take it out of the history here.
+    if message.deleted {
+        let mut rows = Vec::with_capacity(3);
+        if !message.body.is_empty() {
+            rows.push(row(MenuAct::CopyText, "Copy text", Icon::Copy).shortcut(Shortcut::Char('c')));
+        }
+        rows.push(MenuRow {
+            danger: true,
+            ..row(MenuAct::Unlog, "Remove from history", Icon::Trash)
+        });
+        rows.push(MenuRow {
+            separated: true,
+            ..row(MenuAct::CopyId, "Copy Message ID", Icon::Id)
+        });
+        app.win.menu = Some(Menu {
+            item: Some(message.item.clone()),
+            ..Menu::new(at, rows)
+        });
+        return operation::focus(NOBODY);
+    }
     let mut rows = Vec::new();
     let state = app.client.state();
     let writes = crate::composer::composer_look(app.ctx()).enabled;
@@ -1174,6 +1194,10 @@ pub fn act(
         }
         MenuAct::DeleteNow => {
             app.client.dispatch(Action::DeleteNow(item));
+            Task::batch([app.sync(), focus])
+        }
+        MenuAct::Unlog => {
+            app.client.dispatch(Action::Unlog(item));
             Task::batch([app.sync(), focus])
         }
         MenuAct::Forward => {

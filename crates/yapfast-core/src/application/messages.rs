@@ -304,6 +304,23 @@ impl Application {
         self.delete_message(item)
     }
 
+    pub(super) fn unlog(&mut self, item: String) -> Vec<Effect> {
+        if !self.state.message(&item).is_some_and(|message| message.deleted) {
+            return vec![];
+        }
+        let Some(room) = self.state.room_of(&item).cloned() else {
+            return vec![];
+        };
+        if self.state.preview {
+            if let Some(messages) = self.samples.get_mut(&room) {
+                messages.retain(|message| message.item != item);
+                self.state.messages = Arc::new(messages.clone());
+            }
+            return vec![];
+        }
+        vec![Effect::Backend(Command::Unlog { room, item })]
+    }
+
     fn delete_message(&mut self, item: String) -> Vec<Effect> {
         let Some(room) = self.state.room_of(&item).cloned() else {
             return vec![];

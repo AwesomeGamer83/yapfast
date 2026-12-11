@@ -990,6 +990,25 @@ impl OpenChannel {
     }
 
     /// Drops a message that failed to send; one still sending may arrive anyway.
+    /// Takes a message the logger kept, deleted, out of the channel: what
+    /// Remove from history does. Only a deleted one; whether it was there.
+    pub fn unlog(&mut self, item: &str) -> bool {
+        let Some(order) = sent_id(item).and_then(|id| id.parse().ok()) else {
+            return false;
+        };
+        if !self.logged.get(&order).is_some_and(|logged| logged.deleted) {
+            return false;
+        }
+        self.logged.remove(&order);
+        self.rendered.remove(&order);
+        self.shown.messages.remove(&order);
+        if let Some(latest) = &mut self.latest {
+            latest.messages.remove(&order);
+        }
+        self.dirty = true;
+        true
+    }
+
     pub fn cancel(&mut self, item: &str) -> bool {
         let count = self.pending.len();
         self.pending.retain(|pending| {

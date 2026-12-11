@@ -151,6 +151,7 @@ pub fn command(
         | Command::Voters { room, .. }
         | Command::RemoveReactor { room, .. }
         | Command::Delete { room, .. }
+        | Command::Unlog { room, .. }
         | Command::Pin { room, .. }
         | Command::SuppressEmbeds { room, .. }
         | Command::Retry { room, .. }
@@ -340,6 +341,11 @@ pub fn command(
             item, key, user, ..
         } => channel.remove_reactor(discord, done, &item, &key, user),
         Command::Delete { item, .. } => channel.delete(discord, done, &item),
+        Command::Unlog { item, .. } => {
+            if channel.unlog(&item) {
+                publish(channel, discord, done, events);
+            }
+        }
         Command::Pin { item, pinned, .. } => channel.pin(discord, done, &item, pinned),
         Command::SuppressEmbeds { item, .. } => channel.suppress_embeds(discord, done, &item),
         Command::Retry { item, .. } => {

@@ -2601,4 +2601,9 @@ fn the_message_logger_keeps_deleted_messages_and_earlier_texts() {
         channel: "11".into(),
         id: "99".into()
     }), "an unknown message isn't kept");
+    assert!(!open.unlog("d:5"), "a message not deleted stays");
+    assert!(open.unlog("d:3"), "Remove from history");
+    let order: Vec<_> = open.shown.messages.keys().copied().collect();
+    assert_eq!(order, [5]);
+    assert!(!open.logged.contains_key(&3));
 }

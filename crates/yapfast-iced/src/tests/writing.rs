@@ -909,3 +909,37 @@ fn a_double_click_on_ones_own_message_edits_it() {
     let _ = app.update(Message::Select(Select::Double(own.as_str().into())));
     assert_eq!(app.composer.edit.text(), "changed", "a double click in the edit leaves it be");
 }
+
+/// A deleted message the logger kept opens a menu on a right click, whose
+/// Remove from history takes it out of the channel.
+#[test]
+fn a_deleted_messages_menu_removes_it_from_history() {
+    use yapfast_core::application::Action;
+    let (mut app, _folder) = preview();
+    let item = app
+        .client
+        .state()
+        .messages
+        .iter()
+        .rev()
+        .find(|message| message.own && message.can_delete)
+        .expect("one's own")
+        .item
+        .clone();
+    app.client.dispatch(Action::DeleteNow(item.clone()));
+    let _ = app.sync();
+    let index = app
+        .timeline
+        .messages
+        .iter()
+        .position(|message| message.item == item)
+        .expect("kept, deleted");
+    let _ = crate::menus::open_menu(&mut app, index, iced::Point::ORIGIN);
+    let menu = app.win.menu.as_ref().expect("a menu opens");
+    let names: Vec<&str> = menu.rows.iter().map(|row| row.label.as_ref()).collect();
+    assert!(names.contains(&"Remove from history"), "{names:?}");
+    assert!(!names.contains(&"Edit message") && !names.contains(&"Reply"), "{names:?}");
+    app.win.menu = None;
+    app.client.dispatch(Action::Unlog(item.clone()));
+    assert!(app.client.state().message(&item).is_none(), "gone from the channel");
+}

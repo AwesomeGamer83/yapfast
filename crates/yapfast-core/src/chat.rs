@@ -2626,6 +2626,12 @@ pub enum Command {
         room: String,
         item: String,
     },
+    /// Take a message the message logger kept, deleted, out of the
+    /// channel's local history. Nothing is sent to Discord.
+    Unlog {
+        room: String,
+        item: String,
+    },
     /// Pin a Discord message to its channel's pinned messages, or unpin it.
     Pin {
         room: String,
@@ -4902,6 +4908,7 @@ impl Command {
             | Command::Voters { room, .. }
             | Command::RemoveReactor { room, .. }
             | Command::Delete { room, .. }
+            | Command::Unlog { room, .. }
             | Command::Pin { room, .. }
             | Command::SuppressEmbeds { room, .. }
             | Command::Retry { room, .. }
