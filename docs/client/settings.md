@@ -178,7 +178,9 @@ place leads to the page and no further.
   matches that file's bindings, only in the focused window, including when
   a text field captures the key (but Ctrl+E a field took stays the
   field's, which opens the picker for it); chat actions wait while a dialog takes keys,
-  and all built-ins rest while recording.
+  and all built-ins rest while recording. Ctrl+R reloads as Discord's
+  client does, whatever is open: Yapfast starts again (`App::restart`,
+  as the tray's and Advanced's Restart).
 - Messages: a message preview using the chosen clock and text size, then
   three cards. Display: link previews (hidden ones leave "A card, hidden
   while link previews are off." where a card was the whole message),

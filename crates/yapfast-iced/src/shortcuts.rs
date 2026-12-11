@@ -43,6 +43,8 @@ pub enum Shortcut {
     /// Alt+Shift+Up and Alt+Shift+Down: the unread one before or after it.
     PreviousUnread,
     NextUnread,
+    /// Ctrl+R: Yapfast starts again, as Discord's client reloads.
+    Reload,
 }
 
 #[derive(Deserialize)]
@@ -218,6 +220,8 @@ pub fn update(app: &mut App, shortcut: Shortcut) -> Task<Message> {
     // Voice controls work while a dialog is open, like the account buttons.
     match shortcut {
         Mute => return crate::account::update(app, crate::account::Event::Mute),
+        // Whatever is open, as Discord's reload.
+        Reload => return app.restart(),
         Deafen => return crate::account::update(app, crate::account::Event::Deafen),
         Help => {
             return app.settings_event(crate::settings::Event::Open(
@@ -347,6 +351,15 @@ fn next_channel(rows: &[crate::sidebar::SideRow], forward: bool, unread: bool) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ctrl+R is Reload, as in Discord's client.
+    #[test]
+    fn ctrl_r_reloads_yapfast() {
+        let r = Key::Character("r".into());
+        let physical = key::Physical::Code(key::Code::KeyR);
+        assert_eq!(pressed(&r, physical, Modifiers::CTRL), Some(Shortcut::Reload));
+        assert_eq!(pressed(&r, physical, Modifiers::CTRL | Modifiers::SHIFT), None);
+    }
 
     #[test]
     fn shortcuts_require_exact_modifiers_and_follow_non_latin_layouts() {

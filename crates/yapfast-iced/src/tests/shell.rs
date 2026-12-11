@@ -1337,3 +1337,17 @@ fn the_inboxs_messages_ask_for_their_authors_avatars() {
     line.found.message = Arc::new(message);
     assert!(app.pictures_shown(false).iter().any(|shown| shown == url));
 }
+
+/// Ctrl+R starts Yapfast again, as Discord's client reloads, with
+/// Settings open too.
+#[test]
+fn ctrl_r_restarts_yapfast() {
+    let (mut app, _folder) = super::preview();
+    let _ = app.open_settings(crate::settings::Section::Account);
+    let _ = crate::shortcuts::update(&mut app, crate::shortcuts::Shortcut::Reload);
+    let exit = std::mem::replace(
+        &mut *crate::EXIT.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+        crate::Exit::Closed,
+    );
+    assert!(matches!(exit, crate::Exit::Restart), "{exit:?}");
+}
