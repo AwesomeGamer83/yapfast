@@ -65,7 +65,9 @@ and older bindings without the field remain enabled.
 The actions offered are Discord's Push to Talk
 (Normal), Push to Mute, Toggle Mute, Toggle Deafen and Toggle VAD (push to
 talk or voice activity), and Toggle Screen Share from Gravecord's
-InstantScreenshare. Push to Talk does something only in push to talk,
+InstantScreenshare. Toggle Screen Share goes live at once, without Share's
+picker: what was shared last in this run, or the primary screen before any,
+at the stream quality and audio last chosen; live, it stops. Push to Talk does something only in push to talk,
 as in Discord, and is watched only then.
 
 Settings → Voice & video records the push-to-talk keybind, as Discord's page

@@ -1363,6 +1363,33 @@ fn capture_screen(
     Ok(())
 }
 
+/// The primary screen's id as libwebrtc lists screens on Windows: its
+/// display device's index, which its GDI and DXGI capturers both use.
+#[cfg(windows)]
+fn primary_screen() -> Option<u64> {
+    use windows::Win32::Graphics::Gdi::{
+        DISPLAY_DEVICE_PRIMARY_DEVICE, DISPLAY_DEVICEW, EnumDisplayDevicesW,
+    };
+    (0..)
+        .map_while(|index| {
+            let mut device = DISPLAY_DEVICEW {
+                cb: size_of::<DISPLAY_DEVICEW>() as u32,
+                ..Default::default()
+            };
+            // SAFETY: `device` is a DISPLAY_DEVICEW its size says it is.
+            unsafe { EnumDisplayDevicesW(None, index, &mut device, 0) }
+                .as_bool()
+                .then_some((index, device.StateFlags))
+        })
+        .find(|(_, flags)| flags.contains(DISPLAY_DEVICE_PRIMARY_DEVICE))
+        .map(|(index, _)| u64::from(index))
+}
+
+#[cfg(not(windows))]
+fn primary_screen() -> Option<u64> {
+    None
+}
+
 /// A capturer sending a screen's, window's or camera's frames to the sink.
 struct Capture {
     /// A screen's or window's, which gives a frame when asked.
@@ -1415,7 +1442,15 @@ impl Capture {
             let mut listed = capturer.get_source_list().into_iter();
             let found = match source {
                 Source::Display(id) | Source::Window(id) => listed.find(|listed| listed.id() == id),
-                _ => listed.next(),
+                // Nothing picked, as the keybind's share before any: the
+                // primary screen, else the first.
+                _ => {
+                    let mut listed: Vec<_> = listed.collect();
+                    let at = primary_screen()
+                        .and_then(|primary| listed.iter().position(|screen| screen.id() == primary))
+                        .unwrap_or(0);
+                    (at < listed.len()).then(|| listed.swap_remove(at))
+                }
             };
             Some(found.context("That screen or window is gone.")?)
         };
@@ -2085,6 +2120,20 @@ impl Drop for Worker {
 mod tests {
     use super::*;
     use crate::voice::Resolution;
+
+    /// The keybind's share starts on the primary screen: its id is one of
+    /// the screens libwebrtc lists, on a machine with a screen.
+    #[test]
+    #[cfg(windows)]
+    fn the_primary_screen_is_one_libwebrtc_lists() {
+        use livekit::webrtc::desktop_capturer::DesktopCaptureSourceType;
+        let screens = sources(DesktopCaptureSourceType::Screen);
+        if screens.is_empty() {
+            return;
+        }
+        let primary = primary_screen().expect("a primary screen");
+        assert!(screens.iter().any(|screen| screen.id() == primary), "{primary} listed");
+    }
 
     #[test]
     fn shows_mobile_streams_upright_when_the_phone_turns() {

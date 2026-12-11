@@ -2031,3 +2031,24 @@ fn a_press_on_the_incoming_calls_card_drags_it() {
         "kept"
     );
 }
+
+/// Toggle Screen Share's keybind goes live at once, without Share's picker
+/// the call's own button opens.
+#[test]
+fn the_screen_share_keybind_goes_live_without_the_picker() {
+    use crate::app::Message;
+    use crate::keybinds::Told;
+    use yapfast_core::keybinds::Action as Keybind;
+    let (mut app, _folder, _room) = in_call();
+    let press = |app: &mut App| {
+        let count = app.keybinds.count;
+        let _ = app.update(Message::Keybinds(count, Told::Toggled(Keybind::ToggleScreenShare)));
+        let _ = app.sync();
+    };
+    press(&mut app);
+    assert_eq!(app.call.popup, None, "no picker");
+    assert!(
+        app.call.share.is_none() && app.call.share_listing.is_none(),
+        "nothing listed to pick from"
+    );
+}

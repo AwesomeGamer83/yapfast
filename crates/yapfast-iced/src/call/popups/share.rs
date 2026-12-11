@@ -436,6 +436,19 @@ pub(crate) fn list(
     Task::batch(tasks)
 }
 
+/// Goes live at once, as the keybind does: what was shared last in this
+/// run, or the primary screen before any, at the quality and with the
+/// audio last chosen, which are kept between runs. Share's menu isn't
+/// touched.
+pub(crate) fn share_now(app: &mut App) -> Task<Message> {
+    let quality = app.client.state().voice.quality;
+    app.client.dispatch(Action::Voice(Command::GoLive {
+        quality,
+        effective_resolution: quality.resolution,
+    }));
+    app.sync()
+}
+
 pub(in crate::call) fn share_event(app: &mut App, event: ShareEvent) -> Task<Message> {
     match event {
         ShareEvent::Listed(count, listing) => {
