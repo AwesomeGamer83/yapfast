@@ -314,6 +314,12 @@ pub enum MenuAct {
     /// A call tile popped out into a window of its own, the tile by its
     /// row's `key` (`call::popout::key`).
     PopOut,
+    /// One's own stream's menu (its tile's): its sound on or off, and its
+    /// resolution (by its place in the row's `key`) and frame rate (the
+    /// `key`), each applied to the live stream.
+    StreamAudio,
+    StreamResolution,
+    StreamFps,
 }
 
 #[derive(Clone)]
@@ -1102,6 +1108,10 @@ fn carry_out(app: &mut App, row: &MenuRow, ticked: Option<bool>, stays: bool) ->
             }
             focus
         }
+        MenuAct::StreamAudio | MenuAct::StreamResolution | MenuAct::StreamFps => Task::batch([
+            focus,
+            crate::call::popups::share::own_stream_choice(app, row, ticked),
+        ]),
         MenuAct::PopOut => match crate::call::popout::tile_of_key(&row.key) {
             Some(tile) => Task::batch([
                 focus,
@@ -1284,6 +1294,9 @@ pub fn act(
         | MenuAct::NotifyServer(_)
         | MenuAct::MentionsFilter
         | MenuAct::PopOut
+        | MenuAct::StreamAudio
+        | MenuAct::StreamResolution
+        | MenuAct::StreamFps
         | MenuAct::Notify(_)
         | MenuAct::MuteDm(_)
         | MenuAct::ShowAll

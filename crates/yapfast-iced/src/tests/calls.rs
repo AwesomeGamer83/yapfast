@@ -1467,6 +1467,98 @@ fn stream_audio_can_change_while_sharing_without_picking_a_new_source() {
     assert!(shows(&app, "No audio"), "the row names it");
 }
 
+/// A right click on one's own stream's tile: Stream audio's checkbox
+/// turns its sound off and on, and its resolution and frame rate are
+/// chosen there, the stream taking each at once.
+#[test]
+fn ones_own_streams_menu_turns_its_sound_and_quality_live() {
+    use crate::app::Message;
+    use crate::menus::{Event as Menu, MenuAct};
+    let (mut app, _folder, room) = in_call();
+    super::change(&mut app, |state| {
+        state.voice.sharing = Some(voice::Sharing {
+            phase: voice::SharePhase::Live,
+            gpu_encoding_fallback: false,
+            frames: std::sync::Arc::new(yapfast_core::frames::Frames::create(16, 16).unwrap()),
+            viewers: vec![],
+        });
+        state.voice.stream_audio = voice::StreamAudio::All;
+    });
+    let me = app
+        .client
+        .state()
+        .voice
+        .participants
+        .iter()
+        .find(|person| person.local)
+        .expect("in the call")
+        .id
+        .clone();
+    let open = |app: &mut App| {
+        let _ = crate::call::update(
+            app,
+            Event::TileMenu(
+                room.clone(),
+                me.clone(),
+                crate::call::Focus::OwnScreen,
+                Point::new(400.0, 300.0),
+            ),
+        );
+        app.win.menu.as_ref().expect("its menu").rows.clone()
+    };
+    let rows = open(&mut app);
+    let acts: Vec<_> = rows.iter().take(3).map(|row| row.act.clone()).collect();
+    assert_eq!(acts, [MenuAct::StreamAudio, MenuAct::StreamResolution, MenuAct::StreamFps]);
+    assert!(shows(&app, "Stream audio") && shows(&app, "Stream quality"));
+    assert_eq!(rows[0].check, crate::controls::Check::Box(true));
+
+    // Its sound off, the menu staying, then on again.
+    let _ = app.update(Message::Menu(Menu::Choose(0)));
+    assert_eq!(app.client.state().voice.stream_audio, voice::StreamAudio::Off);
+    assert!(app.win.menu.is_some(), "a checkbox keeps the menu");
+    let _ = app.update(Message::Menu(Menu::Choose(0)));
+    assert_eq!(app.client.state().voice.stream_audio, voice::StreamAudio::All);
+
+    // 30 fps from the frame rate's choices, 720p from the resolution's.
+    let pick = |app: &mut App, row: usize, label: &str| {
+        let _ = app.update(Message::Menu(Menu::Light(row)));
+        let menu = app.win.menu.as_ref().expect("its menu");
+        assert_eq!(menu.sub, Some(row), "its choices open");
+        let at = menu.rows[row]
+            .submenu
+            .iter()
+            .position(|choice| choice.label == label)
+            .expect(label);
+        let _ = app.update(Message::Menu(Menu::SubChoose(at)));
+    };
+    let wanted = if app.client.state().voice.quality.fps == 30 { 60 } else { 30 };
+    pick(&mut app, 2, &format!("{wanted} FPS"));
+    assert_eq!(app.client.state().voice.quality.fps, wanted);
+    let _ = open(&mut app);
+    pick(&mut app, 1, "720p");
+    assert_eq!(app.client.state().voice.quality.resolution, voice::Resolution::P720);
+    // Reopened, the menu ticks what the stream has now.
+    let rows = open(&mut app);
+    let ticked = |row: &crate::menus::MenuRow| {
+        row.submenu
+            .iter()
+            .find(|choice| choice.check == crate::controls::Check::Current)
+            .map(|choice| choice.label.to_string())
+    };
+    assert_eq!(ticked(&rows[1]).as_deref(), Some("720p"));
+    assert_eq!(ticked(&rows[2]), Some(format!("{wanted} FPS")));
+    // Someone else's tile has none of them.
+    let _ = crate::call::update(&mut app, Event::Close);
+    app.win.menu = None;
+    let _ = crate::call::update(
+        &mut app,
+        Event::TileMenu(room.clone(), me.clone(), crate::call::Focus::Person(me.clone()), Point::new(400.0, 300.0)),
+    );
+    if let Some(menu) = &app.win.menu {
+        assert!(menu.rows.iter().all(|row| row.act != MenuAct::StreamAudio));
+    }
+}
+
 #[test]
 fn someones_voice_menu_keeps_the_cores_order_with_an_icon_on_each_row() {
     use yapfast_core::application::{MenuChoice, member_server};

@@ -474,6 +474,98 @@ pub(crate) fn share_now(app: &mut App) -> Task<Message> {
     app.sync()
 }
 
+/// The rows one's own stream's tile menu starts with: Stream audio's
+/// checkbox, then its resolution's and frame rate's choices, the current
+/// one ticked, each applied to the stream as it goes on.
+pub fn own_stream_rows(voice: &yapfast_core::voice::State) -> [crate::menus::MenuRow; 3] {
+    use crate::menus::{MenuAct, MenuRow};
+    let quality = voice.quality;
+    let choice = |act, label: &'static str, key: String, current: bool| MenuRow {
+        check: if current { Check::Current } else { Check::None },
+        ..MenuRow::plain(act, label).key(key)
+    };
+    let resolutions = RESOLUTIONS
+        .iter()
+        .enumerate()
+        .map(|(at, (resolution, label))| {
+            choice(MenuAct::StreamResolution, label, at.to_string(), *resolution == quality.resolution)
+        })
+        .collect();
+    let rates = FRAME_RATES
+        .iter()
+        .zip(["15 FPS", "30 FPS", "60 FPS"])
+        .map(|(fps, label)| choice(MenuAct::StreamFps, label, fps.to_string(), *fps == quality.fps))
+        .collect();
+    let label_of = |resolution| {
+        RESOLUTIONS
+            .iter()
+            .find(|(listed, _)| *listed == resolution)
+            .map_or("", |(_, label)| label)
+    };
+    [
+        MenuRow {
+            icon: Some(Icon::Volume),
+            check: Check::Box(voice.stream_audio != StreamAudio::Off),
+            ..MenuRow::plain(MenuAct::StreamAudio, "Stream audio")
+        },
+        MenuRow {
+            icon: Some(Icon::Tv),
+            subtitle: Some(label_of(quality.resolution).into()),
+            check: Check::Submenu,
+            submenu: resolutions,
+            ..MenuRow::plain(MenuAct::StreamResolution, "Stream quality")
+        },
+        MenuRow {
+            icon: Some(Icon::Timer),
+            subtitle: Some(format!("{} FPS", quality.fps).into()),
+            check: Check::Submenu,
+            submenu: rates,
+            ..MenuRow::plain(MenuAct::StreamFps, "Frame rate")
+        },
+    ]
+}
+
+/// A row of one's own stream's menu chosen: its sound turned on (all of
+/// it) or off, or its resolution or frame rate, which the stream takes
+/// at once and the share menu shows if it's open.
+pub fn own_stream_choice(
+    app: &mut App,
+    row: &crate::menus::MenuRow,
+    ticked: Option<bool>,
+) -> Task<Message> {
+    use crate::menus::MenuAct;
+    let mut quality = app.client.state().voice.quality;
+    let command = match row.act {
+        MenuAct::StreamAudio => {
+            let on = ticked.unwrap_or(true);
+            Command::StreamAudio(if on { StreamAudio::All } else { StreamAudio::Off })
+        }
+        MenuAct::StreamResolution => {
+            let Some((resolution, _)) = row.key.parse::<usize>().ok().and_then(|at| RESOLUTIONS.get(at))
+            else {
+                return Task::none();
+            };
+            quality.resolution = *resolution;
+            Command::StreamQuality { quality, effective_resolution: *resolution }
+        }
+        MenuAct::StreamFps => {
+            let Some(fps) = row.key.parse::<u32>().ok().filter(|fps| FRAME_RATES.contains(fps)) else {
+                return Task::none();
+            };
+            quality.fps = fps;
+            // A screen smaller than the resolution is never scaled up.
+            Command::StreamQuality { quality, effective_resolution: quality.resolution }
+        }
+        _ => return Task::none(),
+    };
+    if let (Some(share), Command::StreamQuality { quality, .. }) = (&mut app.call.share, &command) {
+        share.quality.resolution = quality.resolution;
+        share.quality.fps = quality.fps;
+    }
+    app.client.dispatch(Action::Voice(command));
+    app.sync()
+}
+
 pub(in crate::call) fn share_event(app: &mut App, event: ShareEvent) -> Task<Message> {
     match event {
         ShareEvent::Listed(count, listing) => {

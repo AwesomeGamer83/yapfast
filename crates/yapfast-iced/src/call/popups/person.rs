@@ -108,6 +108,7 @@ pub(in crate::call) fn open_voice_menu(
         voice: slider(yapfast_core::volume::Kind::Voice),
         stream: slider(yapfast_core::volume::Kind::Stream),
     });
+    let own_screen = tile == Some(crate::call::Focus::OwnScreen);
     let core = &app.client.app;
     // In the core's order, unlike the person menu's.
     let choices = core.voice_person_choices(&room, &person);
@@ -171,6 +172,14 @@ pub(in crate::call) fn open_voice_menu(
         if let Some(next) = rows.get_mut(at + 1) {
             next.separated = true;
         }
+    }
+    // One's own live stream's tile starts with its sound and quality.
+    if own_screen && voice.sharing.is_some() {
+        let own = crate::call::popups::share::own_stream_rows(voice);
+        if let Some(first) = rows.first_mut() {
+            first.separated = true;
+        }
+        rows.splice(0..0, own);
     }
     if rows.is_empty() && volumes.is_none() {
         return Task::none();
