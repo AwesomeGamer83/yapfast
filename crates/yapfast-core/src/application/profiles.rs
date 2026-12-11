@@ -90,11 +90,23 @@ impl Application {
         let Some(room) = room else {
             return vec![];
         };
+        // Someone blocked shows as their row did until Discord's profile
+        // comes.
+        let blocked = self
+            .state
+            .discord_blocked
+            .iter()
+            .find(|blocked| blocked.id == user);
+        let (name, avatar) = blocked.map_or_else(
+            || (user.clone(), None),
+            |blocked| (blocked.name.clone(), blocked.avatar.clone()),
+        );
         self.open_profile(
             room,
             Profile {
-                id: user.clone(),
-                name: user,
+                id: user,
+                name,
+                avatar,
                 ..Default::default()
             },
             large,

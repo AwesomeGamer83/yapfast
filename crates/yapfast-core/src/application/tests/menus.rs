@@ -346,8 +346,8 @@ fn someones_menu_blocks_and_unblocks_them_but_never_this_account() {
     app.apply(discord_event(snapshot(true)));
     assert_eq!(
         app.state.person_choices("5"),
-        [Unblock, CopyId],
-        "no friend request to someone blocked"
+        [Profile, Unblock, CopyId],
+        "their profile, as the Blocked tab offers it, and no friend request"
     );
     app.apply(discord_event(snapshot(false)));
 

@@ -82,7 +82,9 @@ conversation. It lists the account's friends from READY's relationships by
 name, each with their status dot and custom status or activity, under Online
 (for those online, idle or on do not disturb), All, Pending (which goes to the
 requests screen) and Blocked, which lists blocked accounts with Unblock and
-whose search also matches usernames. Discord's current client has no Blocked
+whose search also matches usernames; a right click on one offers their
+Profile, fetched from Discord and shown under the row's name and avatar
+until it comes, with Unblock. Discord's current client has no Blocked
 tab and lists them only in Settings; Yapfast keeps both on purpose. A search
 field filters the list by name, and "Add Friend" in the
 header selects a tab of that name, a pill tinted with the accent, and shows
