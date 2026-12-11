@@ -32,6 +32,9 @@ pub const VIEW_HEIGHT: u32 = 1200;
 pub const VIEW_AVATAR_SIDE: u32 = 512;
 /// A larger avatar used only by the image viewer, like the marked profile effects.
 pub const VIEW_AVATAR: &str = "#avatar-view";
+/// The item of a voice message recorded and stopped in the composer, as it
+/// plays back before it's sent.
+pub const VOICE_DRAFT: &str = "#voice-draft";
 
 /// What someone is doing on Discord: a game, music, a stream or a Hang
 /// status, shared as the gateway parsed it.
@@ -3710,8 +3713,12 @@ pub enum DiscordCommand {
         room: String,
         device: Option<String>,
     },
-    /// Cancel and discard the active voice message recording.
+    /// Cancel and discard the active voice message recording, or the one
+    /// stopped.
     CancelVoiceRecording,
+    /// Stop recording for `room`, keeping it to play back;
+    /// [`Event::VoiceRecordingStopped`] follows.
+    StopVoiceRecording { room: String },
     /// Stop the active recording for `room`, upload, and send as a voice message.
     SendVoiceRecording {
         room: String,
@@ -5376,6 +5383,13 @@ pub enum Event {
     GroupEdited(Result<(), String>),
     /// Live elapsed time and recent amplitude bars while recording a voice message.
     VoiceRecordingProgress {
+        room: String,
+        duration_ms: u64,
+        levels: Vec<u8>,
+    },
+    /// A recording stopped and kept to play back: its length, and its
+    /// waveform's bars.
+    VoiceRecordingStopped {
         room: String,
         duration_ms: u64,
         levels: Vec<u8>,

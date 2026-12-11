@@ -54,6 +54,21 @@ struct Session {
 
 static ACTIVE: Mutex<Option<Session>> = Mutex::new(None);
 
+/// A recording stopped before it's sent, kept to play back, then send or
+/// throw away. Its Ogg Opus is shared with the player while it plays.
+struct Draft {
+    room: String,
+    ogg: Arc<Vec<u8>>,
+    duration_secs: f32,
+    waveform: Vec<u8>,
+}
+
+static DRAFT: Mutex<Option<Draft>> = Mutex::new(None);
+
+fn draft_slot() -> std::sync::MutexGuard<'static, Option<Draft>> {
+    DRAFT.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// Starts recording from `device` (or the default microphone) for `room`.
 /// Any previous recording is cancelled first.
 pub fn start(room: String, device: Option<String>, events: UnboundedSender<Event>) -> Result<()> {
@@ -98,8 +113,10 @@ pub fn start(room: String, device: Option<String>, events: UnboundedSender<Event
     Ok(())
 }
 
-/// Cancels any active recording and frees its resources.
+/// Cancels any active recording, or the one stopped, and frees its
+/// resources.
 pub fn cancel() {
+    draft_slot().take();
     let session = ACTIVE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -111,15 +128,55 @@ pub fn cancel() {
     }
 }
 
-/// Stops the active recording for `room` and returns the finalized Ogg Opus
-/// recording, duration, and waveform.
+/// Stops the active recording for `room` and keeps it to play back, then
+/// send or throw away: its length in milliseconds and its waveform's
+/// bars. None when there was none to stop, as when it was sent first.
+pub fn stop(room: &str) -> Result<Option<(u64, Vec<u8>)>> {
+    if ACTIVE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let recorded = finish(room)?;
+    let length = (recorded.duration_secs * 1000.0).round() as u64;
+    let bars = downsample_waveform(&recorded.waveform, LIVE_BARS);
+    *draft_slot() = Some(Draft {
+        room: room.to_owned(),
+        ogg: Arc::new(recorded.ogg),
+        duration_secs: recorded.duration_secs,
+        waveform: recorded.waveform,
+    });
+    Ok(Some((length, bars)))
+}
+
+/// The stopped recording's Ogg Opus for `room`, shared, to play back.
+pub fn draft(room: &str) -> Option<Arc<Vec<u8>>> {
+    draft_slot()
+        .as_ref()
+        .filter(|draft| draft.room == room)
+        .map(|draft| draft.ogg.clone())
+}
+
+/// Stops the active recording for `room`, or takes the one stopped, and
+/// returns the finalized Ogg Opus recording, duration, and waveform.
 pub fn finish(room: &str) -> Result<RecordedVoice> {
     let session = ACTIVE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .take();
     let Some(session) = session else {
-        bail!("No voice recording is active.");
+        let Some(draft) = draft_slot().take_if(|draft| draft.room == room) else {
+            bail!("No voice recording is active.");
+        };
+        // Its player let go of it once stopped; copied only if it hasn't yet.
+        let ogg = Arc::try_unwrap(draft.ogg).unwrap_or_else(|shared| shared.as_ref().clone());
+        return Ok(RecordedVoice {
+            ogg,
+            duration_secs: draft.duration_secs,
+            waveform: draft.waveform,
+        });
     };
     if session.room != room {
         session.cancelled.store(true, Ordering::Relaxed);
@@ -223,4 +280,28 @@ fn record_loop(
         duration_secs,
         waveform,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stopped_recording_plays_back_then_sends_without_a_copy() {
+        cancel();
+        *draft_slot() = Some(Draft {
+            room: "discord:1:2".into(),
+            ogg: Arc::new(vec![1, 2, 3]),
+            duration_secs: 1.5,
+            waveform: vec![9],
+        });
+        assert!(draft("discord:1:3").is_none(), "only its own room's");
+        let playing = draft("discord:1:2").unwrap();
+        let buffer = playing.as_ptr();
+        drop(playing);
+        assert!(finish("discord:1:3").is_err());
+        let sent = finish("discord:1:2").unwrap();
+        assert_eq!((sent.ogg.as_ptr(), sent.duration_secs), (buffer, 1.5));
+        assert!(draft("discord:1:2").is_none() && finish("discord:1:2").is_err());
+    }
 }

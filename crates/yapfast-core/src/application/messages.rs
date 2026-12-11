@@ -426,12 +426,23 @@ impl Application {
     /// Plays a voice message, from where it paused, or pauses it while it
     /// plays. The button changes at once; the backend's
     /// [`Event::VoiceMessage`] follows.
+    /// The voice message recorded and stopped in the composer plays back as
+    /// [`chat::VOICE_DRAFT`].
     pub(super) fn toggle_voice_message(&mut self, item: String) -> Vec<Effect> {
-        let voice = self
-            .state
-            .message(&item)
-            .is_some_and(|message| message.voice.is_some());
-        let Some(room) = self.state.room_of(&item).cloned().filter(|_| voice) else {
+        let room = if item == chat::VOICE_DRAFT {
+            self.state
+                .voice_recording
+                .as_ref()
+                .filter(|recording| recording.stopped && !recording.sending)
+                .map(|recording| recording.room.clone())
+        } else {
+            let voice = self
+                .state
+                .message(&item)
+                .is_some_and(|message| message.voice.is_some());
+            self.state.room_of(&item).cloned().filter(|_| voice)
+        };
+        let Some(room) = room else {
             return vec![];
         };
         let playback = &mut self.state.voice_message;

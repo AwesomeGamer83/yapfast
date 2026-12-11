@@ -1262,6 +1262,24 @@ pub(super) fn command(
         tokio::task::spawn_blocking(crate::voice_recorder::cancel);
         return None;
     }
+    if let Command::Discord(DiscordCommand::StopVoiceRecording { room }) = command {
+        let events = events.clone();
+        tokio::task::spawn_blocking(move || {
+            let event = match crate::voice_recorder::stop(&room) {
+                Ok(Some((duration_ms, levels))) => Event::VoiceRecordingStopped {
+                    room,
+                    duration_ms,
+                    levels,
+                },
+                Ok(None) => return,
+                Err(error) => {
+                    Event::VoiceRecordingEnded(Err(format!("Could not stop recording: {error}")))
+                }
+            };
+            let _ = events.send(event);
+        });
+        return None;
+    }
     if let Command::Discord(DiscordCommand::SendVoiceRecording {
         room,
         reply_to,

@@ -943,3 +943,30 @@ fn a_deleted_messages_menu_removes_it_from_history() {
     app.client.dispatch(Action::Unlog(item.clone()));
     assert!(app.client.state().message(&item).is_none(), "gone from the channel");
 }
+
+/// A voice message stopped in the composer plays back before it's sent or
+/// thrown away, its volume beside it.
+#[test]
+fn a_stopped_voice_message_plays_back_with_its_volume() {
+    use crate::app::Message;
+    let (mut app, _folder) = preview();
+    let room = app.client.state().selected.clone().unwrap();
+    super::change(&mut app, |state| {
+        state.voice_recording = Some(yapfast_core::application::VoiceRecording {
+            room: room.clone(),
+            duration_ms: 3200,
+            levels: vec![40, 200, 90],
+            ..Default::default()
+        });
+    });
+    let _ = app.update(Message::Voice(crate::playback::Event::Volume(0.4)));
+    assert!(shows(&app, "0:04"), "its length so far");
+    assert!(!shows(&app, "40%"), "no volume while it records");
+    super::change(&mut app, |state| {
+        if let Some(recording) = &mut state.voice_recording {
+            recording.stopped = true;
+        }
+    });
+    assert!(shows(&app, "0:04"), "its length");
+    assert!(shows(&app, "40%"), "its volume, as voice messages play");
+}

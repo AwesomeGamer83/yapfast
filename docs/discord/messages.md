@@ -453,7 +453,12 @@ Yapfast is back, rather than showing an error.
   Discord's client asks there, not Attach Files), the composer's microphone
   button records 48 kHz mono audio directly into an
   RFC 7845 Ogg Opus stream (32 kbps, capped at 5 minutes) with live elapsed
-  time and waveform bars, uploads `voice-message.ogg`, and sends it with
+  time and waveform bars. Send sends it as it stands; Stop ends it and
+  keeps it in memory (`voice_recorder`'s draft) to play back as the item
+  `#voice-draft`, through the voice message player and with the voice
+  messages' volume, its slider beside the waveform; the player shares the
+  recording rather than copying it. Then Send sends it, or the bin throws it
+  away. Sent, it uploads `voice-message.ogg`, and sends it with
   `IS_VOICE_MESSAGE` (`1 << 13`), `duration_secs`, and a 256-point base64
   `waveform`.
 - Markdown shows as Discord's client shows it. Bold, italics, strikethrough,

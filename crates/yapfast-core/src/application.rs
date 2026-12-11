@@ -397,8 +397,11 @@ impl Search {
 pub struct VoiceRecording {
     pub room: String,
     pub duration_ms: u64,
-    /// Recent live amplitude bars (`0..=255`).
+    /// Recent live amplitude bars (`0..=255`); once stopped, the whole
+    /// recording's.
     pub levels: Vec<u8>,
+    /// Stopped, and kept to play back before it's sent or thrown away.
+    pub stopped: bool,
     pub sending: bool,
     pub error: Option<String>,
 }
@@ -2205,9 +2208,11 @@ pub enum Action {
     Video(chat::VideoCommand),
     /// Play an item's voice message, or pause it while it plays.
     ToggleVoiceMessage(String),
-    /// Start, cancel, or send a recorded Discord voice message in the open room.
+    /// Start, cancel, stop to play back, or send a recorded Discord voice
+    /// message in the open room.
     StartVoiceRecording,
     CancelVoiceRecording,
+    StopVoiceRecording,
     SendVoiceRecording,
     /// Play voice messages at the next speed: 1, 1.5, then 2 times as fast.
     CycleVoiceMessageSpeed,
@@ -4310,6 +4315,7 @@ impl Application {
             Action::ToggleVoiceMessage(item) => self.toggle_voice_message(item),
             Action::StartVoiceRecording => self.start_voice_recording(),
             Action::CancelVoiceRecording => self.cancel_voice_recording(),
+            Action::StopVoiceRecording => self.stop_voice_recording(),
             Action::SendVoiceRecording => self.send_voice_recording(),
             Action::MoveVoiceMessage(item, fraction) => self.move_voice_message(item, fraction),
             Action::CycleVoiceMessageSpeed => {
@@ -5596,7 +5602,22 @@ impl Application {
                 if let Some(recording) = &mut self.state.voice_recording
                     && recording.room == room
                     && !recording.sending
+                    && !recording.stopped
                 {
+                    recording.duration_ms = duration_ms;
+                    recording.levels = levels;
+                }
+            }
+            Event::VoiceRecordingStopped {
+                room,
+                duration_ms,
+                levels,
+            } => {
+                if let Some(recording) = &mut self.state.voice_recording
+                    && recording.room == room
+                    && !recording.sending
+                {
+                    recording.stopped = true;
                     recording.duration_ms = duration_ms;
                     recording.levels = levels;
                 }

@@ -125,7 +125,7 @@ impl Player {
     /// Starts downloading `playback`'s recording with `download`, then plays
     /// it from the start on `speakers`, tuned as `tuning` says; or with
     /// `paused_at`, waits there paused.
-    pub fn start<F>(
+    pub fn start<F, D>(
         playback: VoicePlayback,
         speakers: Option<String>,
         tuning: VoiceTuning,
@@ -133,7 +133,9 @@ impl Player {
         download: F,
     ) -> Self
     where
-        F: Future<Output = Result<Vec<u8>>> + Send + 'static,
+        F: Future<Output = Result<D>> + Send + 'static,
+        D: std::ops::Deref + Send + 'static,
+        D::Target: AsRef<[u8]>,
     {
         let (control, controls) = mpsc::channel();
         let tuning = Arc::new(Tuning::new(tuning));
@@ -157,7 +159,7 @@ impl Player {
                 .name("yapfast-voice-message".into())
                 .spawn(move || {
                     let speakers = speakers.as_deref();
-                    play_on(&data, speakers, &controls, &tuned, &reported, paused_at);
+                    play_on((*data).as_ref(), speakers, &controls, &tuned, &reported, paused_at);
                 });
             if let Err(error) = started {
                 tracing::warn!(%error, "could not start a voice message");

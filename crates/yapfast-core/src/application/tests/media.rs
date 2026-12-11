@@ -455,7 +455,7 @@ fn a_closed_avatar_viewer_releases_its_picture_and_ignores_late_downloads() {
 
 #[test]
 #[cfg(feature = "discord")]
-fn voice_recording_starts_tracks_progress_cancels_and_sends() {
+fn voice_recording_starts_tracks_progress_cancels_stops_and_sends() {
     use yapfast_discord::{
         ready::{self, permission},
         service::{Snapshot, Status},
@@ -536,6 +536,48 @@ fn voice_recording_starts_tracks_progress_cancels_and_sends() {
     app.apply(Event::VoiceRecordingEnded(Ok(())));
     assert!(app.state.voice_recording.is_none());
 
+    // Stopped, it plays back as the draft before it's sent or thrown away.
+    app.dispatch(Action::StartVoiceRecording);
+    assert!(matches!(
+        app.dispatch(Action::StopVoiceRecording).as_slice(),
+        [Effect::Backend(Command::Discord(DiscordCommand::StopVoiceRecording { room: r }))]
+            if *r == room
+    ));
+    let draft = chat::VOICE_DRAFT.to_owned();
+    assert!(
+        app.dispatch(Action::ToggleVoiceMessage(draft.clone())).is_empty(),
+        "nothing plays back before it stopped"
+    );
+    app.apply(Event::VoiceRecordingStopped {
+        room: room.clone(),
+        duration_ms: 3200,
+        levels: vec![40, 90],
+    });
+    app.apply(Event::VoiceRecordingProgress {
+        room: room.clone(),
+        duration_ms: 3300,
+        levels: vec![1],
+    });
+    let rec = app.state.voice_recording.as_ref().unwrap();
+    assert!(rec.stopped);
+    assert_eq!((rec.duration_ms, rec.levels.as_slice()), (3200, &[40, 90][..]));
+    assert!(app.dispatch(Action::StopVoiceRecording).is_empty());
+    assert!(matches!(
+        app.dispatch(Action::ToggleVoiceMessage(draft.clone())).as_slice(),
+        [Effect::Backend(Command::PlayVoiceMessage { room: r, item, .. })]
+            if *r == room && *item == draft
+    ));
+    assert!(matches!(
+        app.dispatch(Action::ToggleVoiceMessage(draft)).as_slice(),
+        [Effect::Backend(Command::PauseVoiceMessage)]
+    ));
+    assert!(matches!(
+        app.dispatch(Action::SendVoiceRecording).as_slice(),
+        [Effect::Backend(Command::Discord(DiscordCommand::SendVoiceRecording { room: r, .. }))]
+            if *r == room
+    ));
+    app.apply(Event::VoiceRecordingEnded(Ok(())));
+
     // Leaving the account lets go of the microphone too.
     app.dispatch(Action::StartVoiceRecording);
     assert!(app.state.voice_recording.is_some());
@@ -549,4 +591,5 @@ fn voice_recording_starts_tracks_progress_cancels_and_sends() {
     };
     assert!(cancels(&app.apply(Event::DiscordUnlinked)));
     assert!(app.state.voice_recording.is_none());
+
 }

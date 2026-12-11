@@ -335,6 +335,18 @@ impl Chat {
                 }
                 return;
             }
+            // A recording sent or thrown away stops playing back.
+            Command::Discord(
+                DiscordCommand::CancelVoiceRecording | DiscordCommand::SendVoiceRecording { .. },
+            ) => {
+                if self
+                    .voice_message
+                    .as_ref()
+                    .is_some_and(|player| player.playback.item == crate::chat::VOICE_DRAFT)
+                {
+                    self.stop_voice_message(events);
+                }
+            }
             // A video or voice message plays only while its channel is
             // open, or its thread beside it.
             Command::Open(_) | Command::CloseRoom => {
@@ -409,6 +421,26 @@ impl Chat {
             return;
         }
         self.voice_message = None;
+        if item == crate::chat::VOICE_DRAFT {
+            let playback = VoicePlayback {
+                room,
+                item,
+                ..Default::default()
+            };
+            let Some(ogg) = crate::voice_recorder::draft(&playback.room) else {
+                return;
+            };
+            let player = crate::voice_message::Player::start(
+                playback,
+                speakers,
+                tuning,
+                moved_to,
+                async move { Ok(ogg) },
+            );
+            let _ = events.send(Event::VoiceMessage(Some(player.playback.clone())));
+            self.voice_message = Some(player);
+            return;
+        }
         let url = self
             .channels
             .shown_mut(&room)

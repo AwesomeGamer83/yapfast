@@ -115,6 +115,7 @@ pub enum Event {
     /// Voice message recording controls in the composer.
     StartVoiceRecording,
     CancelVoiceRecording,
+    StopVoiceRecording,
     SendVoiceRecording,
 }
 
@@ -258,6 +259,10 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
         Event::CancelVoiceRecording => {
             app.client.dispatch(Action::CancelVoiceRecording);
             Task::batch([app.sync(), refocus(app)])
+        }
+        Event::StopVoiceRecording => {
+            app.client.dispatch(Action::StopVoiceRecording);
+            app.sync()
         }
         Event::SendVoiceRecording => {
             app.client.dispatch(Action::SendVoiceRecording);
@@ -1366,34 +1371,93 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
             .padding(Padding::ZERO.bottom(12))
         });
     let line: Element<'a, Message> = if let Some(rec) = recording {
-        let secs = rec.duration_ms / 1000;
-        let clock = format!("{}:{:02}", secs / 60, secs % 60);
+        // Stopped, it plays back as the draft: where it is, of its length.
+        let playback = state
+            .voice_message
+            .as_ref()
+            .filter(|playback| rec.stopped && playback.item == yapfast_core::chat::VOICE_DRAFT);
+        let playing = playback.is_some_and(|playback| playback.playing);
+        let at = playback.map_or(0, |playback| playback.position_ms);
+        let clock = crate::playback::voice_time(if at > 0 { at } else { rec.duration_ms });
+        let played = if rec.duration_ms == 0 {
+            0
+        } else {
+            (rec.levels.len() as u64 * at / rec.duration_ms) as usize
+        };
         let mut bars = row![].spacing(2).align_y(Alignment::Center);
-        for &level in &rec.levels {
+        for (index, &level) in rec.levels.iter().enumerate() {
             let h = 4.0 + (f32::from(level) / 255.0) * 18.0;
+            let ink = if rec.stopped && index >= played {
+                theme.muted
+            } else {
+                theme.accent
+            };
             bars = bars.push(
                 container(Space::new().width(3).height(h))
-                    .style(move |_| crate::style::rounded(theme.accent, 1.5)),
+                    .style(move |_| crate::style::rounded(ink, 1.5)),
             );
         }
+        let bars = container(bars)
+            .width(Length::Fill)
+            .height(24)
+            .align_y(Alignment::Center)
+            .clip(true);
+        let clock = text(clock)
+            .size(14)
+            .font(crate::fonts::SEMIBOLD)
+            .color(theme.text);
         let status: Element<'a, Message> = if rec.sending {
             text("Sending voice message...")
                 .size(14)
                 .color(theme.muted)
                 .into()
+        } else if rec.stopped {
+            let tuning = state.voice_tuning;
+            let volume = if tuning.muted { 0.0 } else { tuning.volume };
+            let toggle = Message::Voice(crate::playback::Event::Toggle(
+                yapfast_core::chat::VOICE_DRAFT.to_owned(),
+            ));
+            row![
+                ctx.look
+                    .icon_button(
+                        if playing { Icon::Pause } else { Icon::Play },
+                        if playing { "Pause" } else { "Play" },
+                        Some(toggle),
+                    )
+                    .size(32.0, 18),
+                clock,
+                bars,
+                container(
+                    controls::slider(
+                        "Playback volume",
+                        (volume * 100.0).round() as u32,
+                        100,
+                        |value| {
+                            Message::Voice(crate::playback::Event::Volume(value as f32 / 100.0))
+                        },
+                    )
+                    .mark(false)
+                    .inline()
+                    .view(theme),
+                )
+                .width(140),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center)
+            .into()
         } else {
             row![
                 container(Space::new().width(10).height(10))
                     .style(move |_| crate::style::rounded(theme.danger, 5)),
-                text(clock)
-                    .size(14)
-                    .font(crate::fonts::SEMIBOLD)
-                    .color(theme.text),
-                container(bars)
-                    .width(Length::Fill)
-                    .height(24)
-                    .align_y(Alignment::Center)
-                    .clip(true),
+                clock,
+                bars,
+                ctx.look
+                    .icon_button(
+                        Icon::Square,
+                        "Stop recording",
+                        Some(Message::Write(Event::StopVoiceRecording)),
+                    )
+                    .size(32.0, 18),
             ]
             .spacing(10)
             .align_y(Alignment::Center)
@@ -1403,7 +1467,11 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
             ctx.look
                 .icon_button(
                     Icon::Trash,
-                    "Cancel recording",
+                    if rec.stopped {
+                        "Discard recording"
+                    } else {
+                        "Cancel recording"
+                    },
                     (!rec.sending).then_some(Message::Write(Event::CancelVoiceRecording)),
                 )
                 .size(32.0, 20),

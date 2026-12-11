@@ -71,6 +71,24 @@ impl Application {
         ))]
     }
 
+    /// Stops recording, keeping it to play back before it's sent or thrown
+    /// away; [`chat::Event::VoiceRecordingStopped`] shows it stopped.
+    pub(super) fn stop_voice_recording(&mut self) -> Vec<Effect> {
+        let Some(recording) = self
+            .state
+            .voice_recording
+            .as_ref()
+            .filter(|recording| !recording.sending && !recording.stopped)
+        else {
+            return vec![];
+        };
+        vec![Effect::Backend(Command::Discord(
+            DiscordCommand::StopVoiceRecording {
+                room: recording.room.clone(),
+            },
+        ))]
+    }
+
     /// Throws away a voice message being recorded, as leaving its room or
     /// account does, and lets go of the microphone; one already sending
     /// goes on.
