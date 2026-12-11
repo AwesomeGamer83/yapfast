@@ -450,8 +450,8 @@ Yapfast is back, rather than showing an error.
   recording 80 ms early, Opus's pre-roll, and leaves out what's before the
   time. In writable Discord DMs, and in server channels other than forums
   where this account may send voice messages (Send Voice Messages, as
-  Discord's client asks there, not Attach Files), the composer's microphone
-  button records 48 kHz mono audio directly into an
+  Discord's client asks there, not Attach Files), the composer's + menu's
+  Send Voice Message records 48 kHz mono audio directly into an
   RFC 7845 Ogg Opus stream (96 kbps in Opus's general mode, capped at 5
   minutes). The microphone opens raw, skipping Windows' effects even where
   Settings lets calls have them, and nothing else processes it: no noise

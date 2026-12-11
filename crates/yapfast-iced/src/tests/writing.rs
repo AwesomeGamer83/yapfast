@@ -970,3 +970,32 @@ fn a_stopped_voice_message_plays_back_with_its_volume() {
     assert!(shows(&app, "0:04"), "its length");
     assert!(shows(&app, "40%"), "its volume, as voice messages play");
 }
+
+/// A voice message starts from the composer's + menu, beside Upload a File
+/// and Create Poll, where Discord's client keeps it out of the bar.
+#[test]
+fn a_voice_message_starts_from_the_plus_menu() {
+    use crate::app::Message;
+    let (mut app, _folder) = preview();
+    super::change(&mut app, |state| {
+        state.preview = false;
+        state.discord_online = true;
+        let selected = state.selected.clone();
+        for room in &mut state.rooms {
+            if Some(&room.id) == selected.as_ref() {
+                let room = std::sync::Arc::make_mut(room);
+                room.network = yapfast_core::network::Network::Discord;
+                room.direct = true;
+            }
+        }
+    });
+    assert!(app.client.app.can_record_voice_messages());
+    let _ = app.update(Message::Write(crate::composer::Event::Plus));
+    let menu = app.win.menu.as_ref().expect("the + menu");
+    assert!(
+        menu.rows
+            .iter()
+            .any(|row| row.label == "Send Voice Message"
+                && row.act == crate::menus::MenuAct::VoiceMessage)
+    );
+}

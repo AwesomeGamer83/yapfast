@@ -634,6 +634,14 @@ fn plus(app: &mut App) -> Task<Message> {
             ..MenuRow::new(MenuAct::NewPoll, "Create Poll", Icon::ChartBar)
         });
     }
+    if look.enabled && app.client.app.can_record_voice_messages() {
+        rows.push(MenuRow {
+            disabled: false,
+            subtitle: None,
+            check: crate::controls::Check::None,
+            ..MenuRow::new(MenuAct::VoiceMessage, "Send Voice Message", Icon::Mic)
+        });
+    }
     let at = iced::Point::new(
         crate::conversation::chat_left(app)
             + app.theme.spacing().chat_padding.unwrap_or(GUTTER)
@@ -968,7 +976,9 @@ pub fn composer_look(ctx: crate::ctx::Ctx<'_>) -> Look {
         relink,
         request,
         attach: state.can_attach(),
-        plus: ctx.app.can_start_threads() || ctx.app.can_create_polls(),
+        plus: ctx.app.can_start_threads()
+            || ctx.app.can_create_polls()
+            || ctx.app.can_record_voice_messages(),
     }
 }
 
@@ -1298,22 +1308,10 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
     // As Discord's: the GIFs, the stickers, then the emoji, in one
     // picker, in a Discord room.
     let mut buttons = row![].spacing(6).align_y(Alignment::End);
-    // The formatting preview leads the row, the voice message after it.
+    // The formatting preview leads the row; a voice message starts from
+    // the + menu.
     if !commanding {
         buttons = buttons.push(lift(preview_button(ctx, Writing::Draft, look.enabled)));
-    }
-    let can_voice = look.enabled && ctx.app.can_record_voice_messages();
-    if can_voice {
-        buttons = buttons.push(lift(
-            ctx.look
-                .icon_button(
-                    Icon::Mic,
-                    "Record voice message",
-                    Some(Message::Write(Event::StartVoiceRecording)),
-                )
-                .size(32.0, 22)
-                .into(),
-        ));
     }
     let state = ctx.state;
     // A theme can draw a key under each button (Bubblegum's candy keys);

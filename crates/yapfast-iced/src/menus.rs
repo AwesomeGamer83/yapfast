@@ -259,6 +259,8 @@ pub enum MenuAct {
     NewThread,
     ViewThread,
     NewPoll,
+    /// Send Voice Message, from the composer's +: recording starts.
+    VoiceMessage,
     Place(yapfast_core::application::MenuChoice),
     /// A row of someone's menu (`person_menu.rs`).
     Person(yapfast_core::application::MenuChoice),
@@ -1250,6 +1252,10 @@ pub fn act(
             app.profile_event(crate::profile::Event::ActivityPrivacy),
         ]),
         MenuAct::NewPoll => app.switcher_event(crate::switcher::Event::OpenPoll),
+        MenuAct::VoiceMessage => crate::composer::update(
+            app,
+            crate::composer::Event::StartVoiceRecording,
+        ),
         MenuAct::Place(choice) => {
             let place = place.unwrap_or_default();
             let chose = crate::place_menus::choose_place(app, place, choice);

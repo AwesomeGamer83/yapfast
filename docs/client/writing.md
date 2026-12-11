@@ -33,7 +33,8 @@ into the composer. A dead key waits for the next key to produce text.
 Files go with the next message (`uploads.rs`) from the system's file
 dialog (the + where nothing else can start, or the + menu's "Upload a
 File", whose Create Thread shows greyed until threads come; its Create
-Poll opens Create a Poll, see [dialogs](dialogs.md)), from Ctrl+V in the
+Poll opens Create a Poll, see [dialogs](dialogs.md), and its Send Voice
+Message starts recording one where this account may), from Ctrl+V in the
 channel's composer, the thread beside's, the New Thread form's or a new
 forum post's message (files
 copied in a file manager, or a picture, which
