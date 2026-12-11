@@ -1980,3 +1980,24 @@ fn the_member_list_toggle_is_kept_for_servers_and_group_dms_apart() {
     let _ = app.update(Message::Members(crate::members::Event::Toggle));
     assert!(!crate::header::members_hidden(&app));
 }
+
+/// Read All over the servers marks every channel and DM read, and says
+/// how many it did.
+#[test]
+fn read_all_marks_everything_read_and_says_so() {
+    // A Discord server whose #general mentions her.
+    let (mut app, _folder) = super::server::discord_server(0, |_, _| {});
+    interact(&mut app, |ui| {
+        ui.click("Read All").expect("the button");
+    });
+    let marked: Vec<String> = std::mem::take(&mut app.client.sent)
+        .into_iter()
+        .filter_map(|command| match command {
+            yapfast_core::chat::Command::MarkRead { room, .. } => Some(room),
+            _ => None,
+        })
+        .collect();
+    assert!(marked.iter().any(|room| room == "discord:10:11"), "{marked:?}");
+    let note = app.shell.toast.as_ref().map(|(_, note)| note.as_str());
+    assert!(note.is_some_and(|note| note.starts_with("Marked")), "{note:?}");
+}

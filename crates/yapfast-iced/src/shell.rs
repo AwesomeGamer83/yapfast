@@ -27,6 +27,8 @@ const MOST: f32 = 16384.0;
 
 /// How long the zoom level shows after it changes.
 const ZOOM_NOTE: Duration = Duration::from_millis(1200);
+/// How long a toast shows.
+const TOAST: Duration = Duration::from_millis(2000);
 
 /// How long after the window closes its memory is given back: iced lets
 /// go of the window's last pieces as its event loop goes on.
@@ -84,6 +86,9 @@ pub struct Shell {
     /// level's note while it shows, by its count.
     pub zoom: f32,
     pub zoom_note: Option<u64>,
+    /// A short note shown over the window a moment, such as Read All's, and
+    /// its count, which tells it from the one after it.
+    pub toast: Option<(u64, String)>,
     /// The level was held to the first window's room, as it opened.
     pub zoom_fitted: bool,
     /// The display's own scale factor, as the window last said, which
@@ -119,6 +124,8 @@ pub enum Event {
     Release,
     /// The zoom level's note is due to go.
     ZoomNoted(u64),
+    /// A toast's time is up, unless a newer one took its place.
+    Toasted(u64),
     /// The display's scale factor, as the window opened or moved to
     /// another display.
     Scaled(window::Id, f32),
@@ -265,6 +272,12 @@ impl App {
             }
             Event::DismissGpuNotice => {
                 self.shell.gpu_notice = false;
+                Task::none()
+            }
+            Event::Toasted(count) => {
+                if self.shell.toast.as_ref().is_some_and(|(shown, _)| *shown == count) {
+                    self.shell.toast = None;
+                }
                 Task::none()
             }
             Event::ZoomNoted(count) => {
@@ -1108,6 +1121,13 @@ impl App {
         let count = self.shell.zoom_note.map_or(0, |count| count + 1);
         self.shell.zoom_note = Some(count);
         after(ZOOM_NOTE, Message::Shell(Event::ZoomNoted(count)))
+    }
+
+    /// Shows a short note over the window a moment, as the zoom level shows.
+    pub fn toast(&mut self, text: String) -> Task<Message> {
+        let count = self.shell.toast.as_ref().map_or(0, |(count, _)| count + 1);
+        self.shell.toast = Some((count, text));
+        after(TOAST, Message::Shell(Event::Toasted(count)))
     }
 
     /// The first window's size is known: a level kept from a larger

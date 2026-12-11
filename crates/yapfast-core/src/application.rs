@@ -2113,6 +2113,8 @@ pub enum Action {
     /// Remove from history: a deleted message the message logger kept,
     /// taken out of its channel here alone.
     Unlog(String),
+    /// Read All: every server's channels and every DM marked read.
+    ReadAll,
     /// Vote for these answers of a Discord message's poll, by item, in
     /// place of this account's vote; none takes it back.
     Vote {
@@ -4217,6 +4219,7 @@ impl Application {
             Action::RequestDelete(item) => self.request_delete(item),
             Action::DeleteNow(item) => self.delete_now(item),
             Action::Unlog(item) => self.unlog(item),
+            Action::ReadAll => self.read_all(),
             Action::Vote { item, answers } => self.vote(item, answers),
             Action::OpenPollDraft => self.open_poll_draft(),
             Action::EditPoll(edit) => self.edit_poll(edit),

@@ -733,7 +733,11 @@ impl App {
 
     /// The zoom level, a moment after it changes.
     fn zoom_note_view(&self) -> Option<Element<'_, Message>> {
-        self.shell.zoom_note?;
+        let words = match (self.shell.zoom_note, &self.shell.toast) {
+            (Some(_), _) => format!("{:.0}%", self.shell.zoom * 100.0),
+            (None, Some((_, toast))) => toast.clone(),
+            (None, None) => return None,
+        };
         let theme = &self.theme;
         let surface = yapfast_core::themes::package::art::ArtSurface::Toast;
         let decorated =
@@ -744,7 +748,7 @@ impl App {
             theme.tooltip
         };
         let note = container(
-            iced::widget::text(format!("{:.0}%", self.shell.zoom * 100.0))
+            iced::widget::text(words)
                 .size(15)
                 .font(fonts::BOLD)
                 .color(theme.text),

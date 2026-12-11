@@ -720,6 +720,32 @@ impl Application {
     /// Marks a conversation read, or every conversation of a server, a
     /// folder of servers or a Discord category. The open conversation's
     /// unread banner goes with it, as Discord's does.
+    /// Read All: every unread channel and DM marked read at once. Discord
+    /// hears of them together, in its bulk acknowledgements, a second on.
+    pub(super) fn read_all(&mut self) -> Vec<Effect> {
+        let sync = self.state.sync_discord_reads;
+        let rooms: Vec<String> = self
+            .state
+            .rooms
+            .iter()
+            .filter(|room| unread(room) && !room.request)
+            .map(|room| room.id.clone())
+            .collect();
+        if rooms
+            .iter()
+            .any(|room| self.state.selected.as_deref() == Some(room.as_str()))
+        {
+            self.state.caught_up = true;
+        }
+        for room in &rooms {
+            self.state.unreads.remove(room);
+        }
+        rooms
+            .into_iter()
+            .map(|room| Effect::Backend(Command::MarkRead { room, sync }))
+            .collect()
+    }
+
     pub(super) fn mark_read(&mut self, id: String) -> Vec<Effect> {
         if self.state.selected.as_deref() == Some(id.as_str()) {
             self.state.caught_up = true;

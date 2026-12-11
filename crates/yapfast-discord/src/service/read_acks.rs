@@ -57,13 +57,15 @@ impl ReadAcks {
             });
             return;
         }
-        for batch in reads.chunks(ACK_BULK_LIMIT) {
-            let (api, batch) = (self.api.clone(), batch.to_vec());
-            tokio::spawn(async move {
-                if let Err(error) = api.ack_bulk(&batch).await {
+        // Many at once (Read All) go one batch after another, so they keep
+        // within Discord's rate limit rather than race into it.
+        let api = self.api.clone();
+        tokio::spawn(async move {
+            for batch in reads.chunks(ACK_BULK_LIMIT) {
+                if let Err(error) = api.ack_bulk(batch).await {
                     tracing::warn!(%error, "could not mark Discord channels read");
                 }
-            });
-        }
+            }
+        });
     }
 }

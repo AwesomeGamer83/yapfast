@@ -141,8 +141,11 @@ const BELOW: f32 = 4.0;
 /// The room over the home tile, so it starts a tile's gap under the
 /// window's top or the title bar, as the gaps between the tiles.
 const TOP: f32 = GAP;
-/// Where the servers' list starts: under the home tile and its line.
-const LIST_TOP: f32 = TOP + TILE + 2.0 * GAP + 1.0;
+/// The Read All button's height, under the home tile.
+const READ_ALL: f32 = 20.0;
+/// Where the servers' list starts: under the home tile, the Read All
+/// button and its line.
+const LIST_TOP: f32 = TOP + TILE + READ_ALL + 3.0 * GAP + 1.0;
 const DROP_EDGE: f32 = 6.0;
 /// How opaque the dragged tile's face is.
 const DRAGGED: f32 = 0.5;
@@ -182,6 +185,8 @@ pub enum Event {
     /// A middle click on a server or a folder marks it all read, as its
     /// menu's Mark as read does.
     MarkRead(String),
+    /// The Read All button over the servers: everything marked read.
+    ReadAll,
 }
 
 /// The DM home's marks.
@@ -952,6 +957,22 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             return crate::place_menus::open_place_menu(app, &id, at, false);
         }
         Event::MarkRead(id) => app.client.dispatch(Action::MarkRead(id)),
+        Event::ReadAll => {
+            let unread = app
+                .client
+                .state()
+                .rooms
+                .iter()
+                .filter(|room| (room.unread > 0 || room.mentions > 0) && !room.request)
+                .count();
+            app.client.dispatch(Action::ReadAll);
+            let note = match unread {
+                0 => "Nothing unread".to_owned(),
+                1 => "Marked 1 channel read".to_owned(),
+                count => format!("Marked {count} channels read"),
+            };
+            return Task::batch([app.sync(), app.toast(note)]);
+        }
     }
     app.sync()
 }
@@ -1180,6 +1201,7 @@ impl<'a> View<'a> {
                 column![
                     container(self.home_tile())
                         .center_y(tiles.height + 2.0 * tiles.pad + self.label_height()),
+                    container(self.read_all()).center_x(rail_width),
                     divider,
                     list
                 ]
@@ -1188,7 +1210,12 @@ impl<'a> View<'a> {
             }
             None => {
                 let line = container(bar(theme.outline, 32, 1)).center_x(rail_width);
-                column![self.home_tile(), line, list]
+                column![
+                    self.home_tile(),
+                    container(self.read_all()).center_x(rail_width),
+                    line,
+                    list
+                ]
                     .spacing(GAP)
                     .width(rail_width)
             }
@@ -1653,6 +1680,35 @@ impl<'a> View<'a> {
     }
 
     /// The DM home: the app's logo, as Discord puts its own there.
+    /// Read All, as Vencord's ReadAllNotificationsButton has it: a small
+    /// button over the servers that marks every server and DM read.
+    fn read_all(self) -> Element<'a, Message> {
+        let theme = self.cx.look.theme;
+        let label = text("Read All")
+            .size(11)
+            .font(crate::fonts::MEDIUM)
+            .align_x(Alignment::Center)
+            .width(Length::Fill);
+        iced::widget::button(container(label).center_y(READ_ALL))
+            .padding(0)
+            .width(TILE + 8.0)
+            .height(READ_ALL)
+            .on_press(Message::Rail(Event::ReadAll))
+            .style(move |_, status| {
+                let lit = matches!(
+                    status,
+                    iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
+                );
+                iced::widget::button::Style {
+                    background: Some(if lit { theme.hover } else { theme.raised }.into()),
+                    text_color: if lit { theme.text } else { theme.secondary },
+                    border: iced::Border::default().rounded(READ_ALL / 2.0),
+                    ..Default::default()
+                }
+            })
+            .into()
+    }
+
     fn home_tile(self) -> Element<'a, Message> {
         let home = &self.s.home;
         let (width, height) = self.tile_size();
