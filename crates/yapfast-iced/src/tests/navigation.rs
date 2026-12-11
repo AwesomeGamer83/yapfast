@@ -2001,3 +2001,27 @@ fn read_all_marks_everything_read_and_says_so() {
     let note = app.shell.toast.as_ref().map(|(_, note)| note.as_str());
     assert!(note.is_some_and(|note| note.starts_with("Marked")), "{note:?}");
 }
+
+/// Someone typing in the open DM shows over its composer, as in a channel,
+/// not only as dots on its row in the DM list.
+#[test]
+fn someone_typing_in_the_open_dm_shows_over_its_composer() {
+    let (mut app, _folder) = preview();
+    let _ = app.update(Message::Rail(crate::rail::Event::Home));
+    let dm = app
+        .client
+        .state()
+        .rooms
+        .iter()
+        .find(|room| room.direct && room.name == "Sam")
+        .expect("Sam's DM")
+        .id
+        .clone();
+    let _ = app.update(Message::Side(crate::sidebar::Event::Select(dm.clone())));
+    assert_eq!(app.client.state().selected.as_deref(), Some(dm.as_str()));
+    change(&mut app, |state| {
+        state.typing_dms.insert(dm.clone());
+        state.typing.insert(dm.clone(), vec!["Sam".into()]);
+    });
+    assert!(super::shows(&app, " is typing..."), "over the open DM's composer");
+}

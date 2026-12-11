@@ -1100,8 +1100,13 @@ impl Application {
             self.show_sent_commands();
         }
         self.state.selection_version = self.state.selection_version.wrapping_add(1);
-        // Typing is followed only in the open conversation, so what's known of others is stale.
-        self.state.typing.clear();
+        // Matrix says who types only in the open conversation, so what's
+        // known of its others is stale; Discord says it everywhere, and
+        // ends it as it ends, so someone typing in the DM that opens shows
+        // at once, as the DM list's dots do.
+        self.state
+            .typing
+            .retain(|room, _| Network::of(room) == Network::Discord);
         self.forget_matrix_typing();
         self.state.mention_query = None;
         self.state.mention_groups.clear();

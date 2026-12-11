@@ -1357,3 +1357,21 @@ fn someone_in_a_group_dm_can_be_messaged() {
         [Effect::Backend(Command::StartDm { id, discord: true })] if id == "9"
     ));
 }
+
+/// Someone typing in a DM shows over its composer once it opens, as its
+/// row's dots showed it, not only after their next word that they type.
+#[test]
+#[cfg(feature = "discord")]
+fn someone_typing_in_a_dm_shows_as_it_opens() {
+    let mut app = discord_dms(vec![]);
+    app.apply(Event::Typing {
+        room: "discord:@me:30".into(),
+        names: vec!["Annie".into()],
+    });
+    assert!(app.state.typing_dms.contains("discord:@me:30"));
+    app.dispatch(Action::SelectRoom("discord:@me:30".into()));
+    assert_eq!(
+        app.state.typing_line(),
+        [("Annie", true), (" is typing...", false)]
+    );
+}

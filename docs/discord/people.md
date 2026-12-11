@@ -37,7 +37,10 @@ account. Discord colours the pill as the person's status; a group DM's,
 which has no status of its own, is online's green. It shows in muted DMs and
 in the open one too, as Discord's does. TYPING_START comes for every
 channel, so a DM's dots show and stop whatever conversation is open: ten
-seconds after the last, or when that person's message comes. Blocked
+seconds after the last, or when that person's message comes. Opening the
+DM keeps who's typing there, so its strip over the composer says so at
+once, as its row did; only Matrix's typers, said for the open room alone,
+are forgotten as another opens. Blocked
 people never light a row here, since Yapfast drops their typing; Discord's
 row still would. Switching or signing out of the account clears every
 Discord DM's dots, as Discord's own list of typers empties when it
