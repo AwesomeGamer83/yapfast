@@ -877,9 +877,16 @@ fn boost(block: &mut [i16], gain: f32) {
     }
 }
 
+/// The raw gate opens on the first pair (20 ms) louder than the
+/// sensitivity, sending this many pairs from before it (100 ms) so a word's
+/// quiet start goes too, and closes this many pairs (400 ms) after the last
+/// loud one so its end does.
+const RAW_BEFORE: usize = 5;
+const RAW_HOLD: u32 = 20;
+
 /// The raw microphone: sent as it comes, mono or interleaved stereo, at its
-/// volume and no more, while the keys allow. Nothing listens for speech, so
-/// in voice activity it's always sent.
+/// volume and no more, while the keys allow. In voice activity a gate on
+/// its level alone decides when: nothing is taken out, levelled or added.
 #[derive(Default)]
 struct Raw {
     talk: crate::push_to_talk::Talk,
@@ -887,15 +894,54 @@ struct Raw {
     level: f32,
     /// What the last pair sends, in full scale.
     samples: Vec<f32>,
+    /// Pairs left before the gate closes; open while above none.
+    hold: u32,
+    /// The last pairs while it was shut, in full scale, oldest first.
+    before: VecDeque<f32>,
+    /// It sends: the keys say so, or the gate is open.
+    open: bool,
 }
 
 impl Raw {
     /// Takes a pair of 10 ms blocks, interleaved, and returns them to send
-    /// as the keys say, or with the key up too for the mic test's
-    /// `preview`.
+    /// as the keys or the gate say, or with them shut too for the mic
+    /// test's `preview`.
     fn take(&mut self, pair: &[i16], preview: bool) -> Option<&[f32]> {
-        let sending = keys(&mut self.talk).unwrap_or(true) || preview;
-        self.pair(pair, sending, crate::volume::microphone())
+        let keyed = keys(&mut self.talk);
+        let volume = crate::volume::microphone();
+        self.pair(pair, true, volume);
+        let was_open = self.open;
+        self.open = match keyed {
+            Some(held) => {
+                self.hold = 0;
+                self.before.clear();
+                held
+            }
+            None => self.gate(crate::noise::sensitivity()),
+        };
+        if keyed.is_none() && !self.open {
+            // Kept to go out ahead of the word that opens the gate.
+            self.before.extend(&self.samples);
+            let most = RAW_BEFORE * self.samples.len();
+            let excess = self.before.len().saturating_sub(most);
+            self.before.drain(..excess);
+        } else if self.open && !was_open && !self.before.is_empty() {
+            let current = self.samples.len();
+            self.samples.extend(self.before.drain(..));
+            self.samples.rotate_left(current);
+        }
+        (self.open || preview).then_some(&self.samples[..])
+    }
+
+    /// The gate on the last pair's level: open from the first louder than
+    /// `sensitivity`, for [`RAW_HOLD`] pairs after the last.
+    fn gate(&mut self, sensitivity: f32) -> bool {
+        if self.level > sensitivity {
+            self.hold = RAW_HOLD;
+        } else {
+            self.hold = self.hold.saturating_sub(1);
+        }
+        self.hold > 0
     }
 
     /// The pair at `volume`, in full scale, if `sending`.
@@ -990,7 +1036,8 @@ fn measure_raw(
             };
             boost(block, gain);
         }
-        let sending = raw.take(&pair, playback.is_some()).is_some();
+        raw.take(&pair, playback.is_some());
+        let sending = raw.open;
         if let Some(playback) = &playback
             && !shared.stop.load(Ordering::Relaxed)
         {
@@ -1411,6 +1458,30 @@ mod tests {
         assert!(raw.pair(&pair, false, 1.0).is_none());
         let loud = raw.pair(&[16_384, -32_768], true, 4.0).unwrap();
         assert_eq!(loud, [1.0, -1.0]);
+    }
+
+    #[test]
+    fn the_raw_gate_opens_on_the_level_alone_and_keeps_words_whole() {
+        let quiet = vec![30i16; PAIR * BLOCK];
+        let loud = vec![8_000i16; PAIR * BLOCK];
+        let mut raw = Raw::default();
+        raw.level = -90.0;
+        assert!(!raw.gate(-60.0), "quieter than the sensitivity");
+        for _ in 0..RAW_BEFORE + 3 {
+            raw.pair(&quiet, true, 1.0);
+            assert!(!raw.gate(-60.0));
+        }
+        raw.pair(&loud, true, 1.0);
+        assert!(raw.gate(-60.0), "the first loud pair opens it");
+        for _ in 0..RAW_HOLD - 1 {
+            raw.pair(&quiet, true, 1.0);
+            assert!(raw.gate(-60.0), "held through a pause");
+        }
+        raw.pair(&quiet, true, 1.0);
+        assert!(!raw.gate(-60.0), "closed after the hold");
+        // Whatever it sends is the microphone's own samples, untouched.
+        let sent = raw.pair(&loud, true, 1.0).unwrap();
+        assert!(sent.iter().all(|value| *value == 8_000.0 / 32768.0));
     }
 
     #[test]

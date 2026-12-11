@@ -860,8 +860,11 @@ settings finds them in one place.
 
 - Raw microphone (`raw`) sends the microphone as it comes. None of the
   processing above runs: no echo cancellation or high-pass filter, no noise
-  suppression with its declicking and dereverb, no gain control, no leveling
-  and no voice gate, so voice activity sends all the time. The microphone's
+  suppression with its declicking and dereverb, no gain control and no
+  leveling. In voice activity a gate on the level alone decides when it's
+  sent: it opens on the first 20 ms pair louder than Input sensitivity,
+  sends the 100 ms before it so a word's start isn't cut, and closes 400 ms
+  after the last loud pair. It never changes the samples. The microphone's
   volume still applies, clipping at full scale, and push to talk and push to
   mute still decide when it's sent. On Windows, turning it on also turns on
   "Let Windows process your microphone", since WASAPI's raw mode skips the

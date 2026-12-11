@@ -236,9 +236,9 @@ catalog! {
     RawMicrophone in VoiceAdvanced: "Raw microphone",
         "Sends your microphone as it comes, for a mic you already process yourself.",
         if cfg!(windows) {
-            "For a mic you process with Equalizer APO and the like. Turns off echo cancellation, noise suppression, automatic gain, evening out your voice and the voice gate, so voice activity sends all the time. Push to talk still works. Turning it on also lets Windows' effects run, which Equalizer APO needs."
+            "For a mic you process with Equalizer APO and the like. Turns off echo cancellation, noise suppression, automatic gain and evening out your voice. Input sensitivity still decides when voice activity sends, by your level alone. Push to talk still works. Turning it on also lets Windows' effects run, which Equalizer APO needs."
         } else {
-            "For a mic you process with EasyEffects and the like. Turns off echo cancellation, noise suppression, automatic gain, evening out your voice and the voice gate, so voice activity sends all the time. Push to talk still works."
+            "For a mic you process with EasyEffects and the like. Turns off echo cancellation, noise suppression, automatic gain and evening out your voice. Input sensitivity still decides when voice activity sends, by your level alone. Push to talk still works."
         },
         "unprocessed easyeffects equalizer apo";
     StereoMicrophone in VoiceAdvanced: "Stereo microphone",

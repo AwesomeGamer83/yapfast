@@ -111,8 +111,7 @@ impl Settings {
     /// for the slider, which then says the level isn't available.
     pub(super) fn meter_gate(&mut self, cx: &Cx<'_>) {
         let slider = super::discord_linked(cx.state())
-            && cx.layout.voice.input_mode == InputMode::VoiceActivity
-            && cx.layout.voice.voice_modules.processed();
+            && cx.layout.voice.input_mode == InputMode::VoiceActivity;
         let wanted = (yapfast_core::discord_audio::AVAILABLE || slider || self.voice.testing)
             && self.section() == super::Section::Voice;
         match (wanted, self.voice.gate.is_some()) {
@@ -927,21 +926,13 @@ impl<'a> Page<'a> {
     }
 
     /// The Discord gate's sensitivity, over the microphone's level as the
-    /// gate hears it. It rests, saying why, while the microphone goes out
-    /// raw: the gate doesn't run then.
+    /// gate hears it; raw, the level as it goes out, gated on that alone.
     fn sensitivity(self) -> Element<'a, Message> {
         let settings = self.s;
         let look = self.cx.look;
         let theme = look.theme;
         let voice = &self.cx.layout.voice;
         let row = self.row(Key::InputSensitivity).badge(self.discord_only());
-        if !voice.voice_modules.processed() {
-            return row
-                .off(Some(
-                    "Off while your microphone goes out raw or in stereo: voice activity sends all the time.",
-                ))
-                .view(look);
-        }
         let decibels = voice
             .input_sensitivity
             .unwrap_or(yapfast_core::noise::DEFAULT_SENSITIVITY as i32)
