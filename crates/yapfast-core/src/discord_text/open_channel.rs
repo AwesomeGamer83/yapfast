@@ -2406,7 +2406,7 @@ pub(super) struct Logged {
 /// Whether MessageLoggerEnhanced shows what it kept of `message` in
 /// `channel`, as its options say: not in a muted server or channel, not
 /// this account's own or a bot's, when they're ignored.
-fn logs_here(server: Option<&MarkedServer>, channel: &str, message: &Message, me: &str) -> bool {
+pub(super) fn logs_here(server: Option<&MarkedServer>, channel: &str, message: &Message, me: &str) -> bool {
     use std::sync::atomic::Ordering::Relaxed;
     use yapfast_discord::message_log::{
         IGNORE_BOTS, IGNORE_MUTED_CHANNELS, IGNORE_MUTED_GUILDS, IGNORE_SELF,

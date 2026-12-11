@@ -32,6 +32,12 @@ pub fn command(
         send_poll(discord, room, poll, events);
         return;
     }
+    if let Command::Discord(DiscordCommand::Logbook(change)) = command {
+        if let Ok(discord) = discord {
+            channels.logbook.change(change, discord, events);
+        }
+        return;
+    }
     if let Command::Discord(DiscordCommand::DismissEphemeral { room, item }) = &command {
         if let (Ok(discord), Some(channel)) = (discord, channels.shown_mut(room))
             && channel.dismiss(item)
@@ -490,6 +496,12 @@ pub fn finished(
     done: &UnboundedSender<Done>,
     events: &UnboundedSender<Event>,
 ) {
+    if let Done::LogFile(kept) = finished {
+        if let Some(discord) = discord {
+            channels.logbook.file_kept(kept, discord, events);
+        }
+        return;
+    }
     let room = match &finished {
         Done::History { room, .. }
         | Done::Original { room, .. }
@@ -504,6 +516,8 @@ pub fn finished(
         | Done::Saved { room, .. }
         | Done::Copied { room, .. }
         | Done::Failed { room, .. } => room.clone(),
+        // Taken above.
+        Done::LogFile(_) => return,
         // The application keeps a list that came; otherwise this says why there's none.
         Done::MembersLate { room } => {
             if channels.is_open(room) {
@@ -685,6 +699,7 @@ pub fn finished(
         }
         // Handled above.
         (Done::MembersLate { .. }, Some(_)) => {}
+        (Done::LogFile(_), _) => {}
     }
     // A page is said to have come once it's published, so the timeline has
     // it, but a window before it: until then the timeline stays as it was.
@@ -843,6 +858,12 @@ pub fn live(
         {
             channels.typing_changed(&room, events);
         }
+    }
+    if let (Ok(event), true) = (
+        &event,
+        yapfast_discord::message_log::KEEP.load(std::sync::atomic::Ordering::Relaxed),
+    ) {
+        channels.log(event, discord, done, events);
     }
     match &event {
         Ok(event) => channels.follow(event),

@@ -22,6 +22,8 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
     Inbox,
+    /// The Message Logger window.
+    Logger,
     Mfa,
     /// Manage Accounts, with Add Account's linking in it.
     ManageAccounts,
@@ -77,8 +79,9 @@ pub enum Layer {
 }
 
 /// Every layer, in the order they take keys and Escape.
-const LAYERS: [Layer; 45] = [
+const LAYERS: [Layer; 46] = [
     Layer::Inbox,
+    Layer::Logger,
     Layer::Mfa,
     Layer::ManageAccounts,
     Layer::ConfirmDelete,
@@ -189,6 +192,7 @@ impl Layer {
                 | Layer::ServerSettings
                 | Layer::ChannelSettings
                 | Layer::Forwarding
+                | Layer::Logger
                 | Layer::SwitchVoice
                 | Layer::PersonDialog
                 | Layer::Reactions
@@ -248,6 +252,7 @@ impl Layer {
         matches!(
             self,
             Layer::AddFriend
+                | Layer::Logger
                 | Layer::ManageAccounts
                 | Layer::PersonDialog
                 | Layer::Forwarding
@@ -277,6 +282,7 @@ impl App {
         let state = self.client.state();
         match layer {
             Layer::Inbox => self.inbox.is_some(),
+            Layer::Logger => self.logger.open,
             Layer::Mfa => self.client.app.mfa_prompt().is_some(),
             Layer::ManageAccounts => state.manage_accounts.is_some(),
             Layer::ConfirmDelete => state.confirm_delete.is_some(),
@@ -661,6 +667,9 @@ impl App {
                     .update(crate::reactions::Event::Close, &mut cx)
             }
             Layer::AddFriend => crate::friends::update(self, crate::friends::Event::CloseAdd),
+            Layer::Logger => {
+                crate::message_logger::update(self, crate::message_logger::Event::Close)
+            }
             Layer::SearchFilters => {
                 crate::search_filters::update(self, crate::search_filters::FiltersEvent::Close)
             }

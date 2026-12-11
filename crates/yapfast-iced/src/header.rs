@@ -641,6 +641,15 @@ fn header_buttons<'a>(ctx: crate::ctx::Ctx<'a>) -> Vec<Element<'a, Message>> {
             false,
         );
     }
+    // MessageLoggerEnhanced's window, from its history button.
+    if ctx.layout.plugin_message_logger {
+        push(
+            Icon::History,
+            "Message Logger",
+            Message::Logger(crate::message_logger::Event::Open),
+            false,
+        );
+    }
     if header.can_pin {
         push(
             Icon::Pin,

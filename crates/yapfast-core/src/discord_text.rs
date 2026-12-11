@@ -46,6 +46,7 @@ mod connected_apps;
 mod expressions;
 mod gifs;
 mod interactions;
+mod logbook;
 mod open_channel;
 mod overwrites;
 mod own_profile;
@@ -102,6 +103,8 @@ const MAX_VOICE_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Work for the open channel that finished in the background.
 pub enum Done {
+    /// A logged message's attachment was kept, or couldn't be.
+    LogFile(logbook::FileKept),
     History {
         room: String,
         load: Load,

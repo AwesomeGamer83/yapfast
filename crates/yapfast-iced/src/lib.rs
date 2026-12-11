@@ -76,6 +76,7 @@ mod friends;
 mod graphics;
 mod gravecord;
 mod plugin_options;
+mod message_logger;
 mod header;
 use yapfast_iced_kit::icons;
 mod image_viewer;

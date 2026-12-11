@@ -872,6 +872,9 @@ pub struct AppState {
     pub online: bool,
     pub storage: Option<&'static str>,
     pub notice: Option<String>,
+    /// The message logger's log, as the Message Logger window lists it;
+    /// empty until the window first asks for it.
+    pub logbook: Arc<[Arc<crate::chat::LogEntry>]>,
     /// Shared with the networks' lists they're shown from.
     pub rooms: Vec<Arc<ChatRoom>>,
     pub servers: Vec<Arc<ChatServer>>,
@@ -2115,6 +2118,9 @@ pub enum Action {
     Unlog(String),
     /// Read All: every server's channels and every DM marked read.
     ReadAll,
+    /// The Message Logger window: the log shown, entries taken out, or
+    /// all of it.
+    Logbook(crate::chat::LogbookChange),
     /// Vote for these answers of a Discord message's poll, by item, in
     /// place of this account's vote; none takes it back.
     Vote {
@@ -4220,6 +4226,12 @@ impl Application {
             Action::DeleteNow(item) => self.delete_now(item),
             Action::Unlog(item) => self.unlog(item),
             Action::ReadAll => self.read_all(),
+            Action::Logbook(change) => {
+                if self.state.preview {
+                    return vec![];
+                }
+                vec![Effect::Backend(Command::Discord(DiscordCommand::Logbook(change)))]
+            }
             Action::Vote { item, answers } => self.vote(item, answers),
             Action::OpenPollDraft => self.open_poll_draft(),
             Action::EditPoll(edit) => self.edit_poll(edit),
@@ -5507,6 +5519,7 @@ impl Application {
             Event::Gifs { query, result } => self.gifs_came(query, result),
             Event::GifSuggestions { query, terms } => self.gif_suggestions_came(query, terms),
             Event::FavoriteGifs(result) => return self.favorite_gifs_came(result),
+            Event::Logbook(entries) => self.state.logbook = entries,
             Event::KeptFavoriteGifs(favorites) => self.kept_favorite_gifs_came(favorites),
             Event::PlacesUsed(result) => self.state.places_used.came(result),
             Event::DiscordEmojis(emojis) => {

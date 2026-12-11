@@ -17,13 +17,12 @@ use crate::layout::Layout;
 #[derive(Clone, Copy, Debug)]
 pub enum Kind {
     Toggle(bool),
-    /// A whole number from `least` to `most`, by `step`, shown with `unit`.
+    /// A whole number from `least` to `most`, by `step`.
     Slider {
         least: u32,
         most: u32,
         step: u32,
         default: u32,
-        unit: &'static str,
     },
     Text {
         default: &'static str,
@@ -104,7 +103,17 @@ pub static PLUGINS: &[Plugin] = &[
                     most: 50,
                     step: 1,
                     default: 20,
-                    unit: "",
+                },
+            },
+            Opt {
+                key: "cacheMb",
+                label: "Attachment cache",
+                hint: "Copies of logged messages' attachments kept on disk, in MB; 0 keeps none.",
+                kind: Kind::Slider {
+                    least: 0,
+                    most: 1000,
+                    step: 10,
+                    default: 100,
                 },
             },
         ],
@@ -257,6 +266,7 @@ pub fn apply(layout: &Layout) {
     message_log::IGNORE_SELF.store(on(layout, logger, "ignoreSelf"), Relaxed);
     message_log::IGNORE_BOTS.store(on(layout, logger, "ignoreBots"), Relaxed);
     message_log::MOST_EDITS.store(number(layout, logger, "maxEdits") as usize, Relaxed);
+    message_log::CACHE_MB.store(number(layout, logger, "cacheMb") as u64, Relaxed);
     let mut apps = 0u8;
     for (bit, key) in open_in_app::APPS.iter().enumerate() {
         if on(layout, "OpenInApp", key) {

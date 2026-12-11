@@ -621,6 +621,31 @@ fn profiles_directory() -> Option<PathBuf> {
     Some(file()?.with_file_name("discord-profiles"))
 }
 
+/// The message logger's log, sealed as the messages are.
+fn logbook_file() -> Option<PathBuf> {
+    Some(file()?.with_file_name("discord-message-log.json"))
+}
+
+/// Where the message logger keeps copies of logged messages' attachments.
+pub fn logged_files() -> Option<PathBuf> {
+    Some(file()?.with_file_name("discord-logged-files"))
+}
+
+/// The message logger's log, as last saved for this login.
+pub fn logbook<T: DeserializeOwned>() -> Option<T> {
+    read_sealed(&logbook_file()?, "the message log")
+}
+
+/// Saves the message logger's log for this login.
+pub fn save_logbook(entries: &impl Serialize) {
+    let Some(file) = logbook_file() else {
+        return;
+    };
+    if let Err(error) = write_sealed(&file, entries) {
+        tracing::warn!(%error, "could not save the message log");
+    }
+}
+
 /// Where a video downloads while it plays, on disk rather than in memory,
 /// as the temporary directory may be. The file goes when playing stops.
 pub fn videos() -> Option<PathBuf> {

@@ -56,6 +56,8 @@ pub enum Message {
     Members(crate::members::Event),
     /// The server rail, the sidebar, the account's card.
     Rail(crate::rail::Event),
+    /// The Message Logger window.
+    Logger(crate::message_logger::Event),
     Side(crate::sidebar::Event),
     /// A channel or category dragged in the sidebar.
     Arrange(crate::arrange::Event),

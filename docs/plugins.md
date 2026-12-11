@@ -49,3 +49,21 @@ when they're of the right kind. A change applies at once.
 | OpenInApp | Which apps' links open in their app: Spotify, Steam, Epic Games, Tidal, Apple Music, VRChat, Telegram. |
 | BetterMutualServers | Show join date; show roles. |
 | ClipUpload | A title for every clip; empty uses the file's name. |
+
+## Message Logger window
+
+With MessageLoggerEnhanced on, a history button in a channel's header opens
+the Message Logger window. Its tabs list deleted messages, edited messages
+(with the text they replaced), and the ghost pings among the deleted: those
+that mentioned you. You can filter by text, author or file name, and switch
+the order. Clear Visible Logs takes out only what the tab and filter show,
+and Clear All Logs asks first. Pick entries with their boxes, a click,
+Ctrl-click or Shift-click, then Delete Selected. Authors are named the way
+chat names them, so friend nicknames come first outside servers.
+
+The log is kept sealed on disk for the login (`discord-message-log.json`),
+up to 10,000 entries with the oldest going first. When a message is logged
+as deleted, its attachments are downloaded into `discord-logged-files`,
+while the cache size option (MB, 0 for none) has room. That way they still
+show after Discord's links stop working. The list builds only the rows in
+view.

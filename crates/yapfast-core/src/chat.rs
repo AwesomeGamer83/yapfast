@@ -3265,9 +3265,73 @@ pub struct CommandRun {
     pub files: Vec<PathBuf>,
 }
 
+/// What the message logger kept of a message: deleted, or edited. A deleted
+/// one that mentioned this account is a ghost ping ([`LogEntry::ghost`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum LogKind {
+    Deleted,
+    Edited,
+}
+
+/// One entry of the message log, as the Message Logger window lists it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct LogEntry {
+    /// Its own number, which nothing else shares.
+    pub seq: u64,
+    pub kind: LogKind,
+    /// A deleted message that mentioned this account.
+    #[serde(default)]
+    pub ghost: bool,
+    /// When it was logged, and when the message was sent, in Unix ms.
+    pub at: u64,
+    pub sent: u64,
+    /// The server's id; none in DMs.
+    pub guild: Option<String>,
+    pub channel: String,
+    pub message: String,
+    pub author_id: String,
+    /// The author's name as the message carried it, for when the shared
+    /// name resolver doesn't know them.
+    pub author: String,
+    /// The text: what was deleted, or for an edit what it says now.
+    pub content: String,
+    /// For an edit, what it said before.
+    #[serde(default)]
+    pub before: Option<String>,
+    #[serde(default)]
+    pub files: Vec<LoggedFile>,
+}
+
+/// An attachment of a logged message, with the copy kept on disk if the
+/// cache had room for it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct LoggedFile {
+    pub name: String,
+    pub url: String,
+    pub image: bool,
+    /// The kept copy's full path, once downloaded.
+    #[serde(default)]
+    pub local: Option<PathBuf>,
+    #[serde(default)]
+    pub size: u64,
+}
+
+/// A change the Message Logger window asks of the log.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LogbookChange {
+    /// Loads it, if it isn't, and sends it to show.
+    Show,
+    /// Takes these entries out, by number, with their kept files.
+    Remove(Vec<u64>),
+    /// Empties it.
+    Clear,
+}
+
 /// Commands only the linked Discord account carries out.
 #[derive(Clone)]
 pub enum DiscordCommand {
+    /// The message log: shown, entries taken out, or emptied.
+    Logbook(LogbookChange),
     /// Says which rows of the open channel's member list are in view,
     /// `first` to `last` of its [`MemberRows`], so Discord sends those and
     /// the rows near them.
@@ -4952,6 +5016,8 @@ pub enum ForwardFailure {
 }
 
 pub enum Event {
+    /// The message log as it is now, newest last.
+    Logbook(Arc<[Arc<LogEntry>]>),
     /// A bot answered an interaction with a form, as Discord sent it, with
     /// the interaction's `nonce`.
     InteractionModal(serde_json::Value),

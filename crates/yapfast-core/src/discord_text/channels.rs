@@ -59,6 +59,8 @@ pub struct Channels {
     pub(super) typed: Option<(String, Instant)>,
     /// Counts member searches, so one typed over before it went is dropped.
     pub(super) searches: Arc<std::sync::atomic::AtomicU64>,
+    /// The message logger's log across channels.
+    pub(super) logbook: super::logbook::Logbook,
 }
 
 /// How long a member search waits for more typing before it goes to Discord.
@@ -152,6 +154,46 @@ impl Channels {
     /// Applies a live event to the closed channels. Each keeps only its
     /// newest messages, as on closing; a busy one would otherwise grow for
     /// the whole session.
+    /// The message logger's part in a live event, before the channels
+    /// take it: a deleted or edited message, as a loaded channel had it,
+    /// goes in the log.
+    pub(super) fn log(
+        &mut self,
+        event: &Live,
+        discord: &Discord,
+        done: &UnboundedSender<Done>,
+        events: &UnboundedSender<Event>,
+    ) {
+        let find = |channel: &str, id: &str| {
+            let order = id.parse().ok()?;
+            self.open
+                .iter()
+                .chain(&self.aside)
+                .chain(&self.recent)
+                .filter(|open| open.channel == channel)
+                .find_map(|open| open.message(order))
+        };
+        match event {
+            Live::Created(message) => {
+                let snapshots = discord.snapshots();
+                let snapshot = snapshots.borrow();
+                let me = snapshot.user_id.as_deref().unwrap_or_default();
+                self.logbook.created(message, me);
+            }
+            Live::Deleted { channel, id } => {
+                let found = find(channel, id).cloned();
+                self.logbook
+                    .deleted(channel, id, found.as_ref(), discord, done, events);
+            }
+            Live::Updated(message) => {
+                if let Some(before) = find(&message.channel_id, &message.id).cloned() {
+                    self.logbook.edited(&before, message, discord, events);
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub(super) fn follow(&mut self, event: &Live) {
         for kept in &mut self.recent {
             if kept.live(event) {

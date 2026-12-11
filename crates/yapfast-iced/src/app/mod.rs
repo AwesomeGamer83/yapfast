@@ -123,6 +123,8 @@ pub struct App {
     pub uploads: crate::uploads::Uploads,
     /// The keys held with a click: Shift puts a GIF in the composer.
     pub modifiers: keyboard::Modifiers,
+    /// The Message Logger window.
+    pub logger: crate::message_logger::Logger,
     pub delete_held: bool,
     pub(crate) delete_on_release: Option<String>,
     /// The message added to one being forwarded.
@@ -354,6 +356,7 @@ impl App {
             composer: Default::default(),
             uploads: Default::default(),
             modifiers: keyboard::Modifiers::default(),
+            logger: Default::default(),
             delete_held: false,
             delete_on_release: None,
             forward: Default::default(),
@@ -556,6 +559,7 @@ impl App {
             Message::Link(link, at) => crate::links::follow_link(self, &link, at),
             Message::Members(event) => crate::members::update(self, event),
             Message::Rail(event) => crate::rail::update(self, event),
+            Message::Logger(event) => crate::message_logger::update(self, event),
             Message::Discover(event) => crate::discover::update(self, event),
             Message::Side(event) => crate::sidebar::update(self, event),
             Message::Arrange(event) => crate::arrange::update(self, event),
