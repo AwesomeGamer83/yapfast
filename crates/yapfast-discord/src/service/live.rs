@@ -265,7 +265,7 @@ pub(super) fn live_events(
             }
             let name = guild
                 .and_then(|guild| names.name(guild, user))
-                .or_else(|| names.user_name(user))
+                .or_else(|| names.private_name(user))
                 .unwrap_or("Someone")
                 .to_owned();
             vec![Live::Typing {

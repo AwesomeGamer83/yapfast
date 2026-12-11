@@ -1617,7 +1617,7 @@ impl Discord {
                     id: id.to_owned(),
                     name: in_server
                         .and_then(|guild| names.name(guild, id))
-                        .or_else(|| names.user_name(id))
+                        .or_else(|| names.private_name(id))
                         .map_or_else(|| username.clone(), str::to_owned),
                     username,
                     avatar: names.avatar(in_server, id),
@@ -4853,7 +4853,7 @@ impl Discord {
         let names = self.read_names();
         let person = |id: &String, friend: bool| Person {
             id: id.clone(),
-            name: names.user_name(id).unwrap_or("Discord user").to_owned(),
+            name: names.private_name(id).unwrap_or("Discord user").to_owned(),
             avatar: names.avatar(None, id),
             friend,
         };

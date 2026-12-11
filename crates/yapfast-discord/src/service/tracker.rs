@@ -577,6 +577,7 @@ impl Tracker {
                 if let Some(id) = id {
                     self.requests.remove(id);
                     self.nicknames.remove(id);
+                    self.write_names().set_friend_nickname(id, None);
                     self.friends_since.remove(id);
                 }
                 true
@@ -1498,7 +1499,7 @@ impl Tracker {
                 ListedMember {
                     user_id: user.clone(),
                     bot: names.is_bot(user),
-                    name: names.user_name(user).unwrap_or("Discord user").to_owned(),
+                    name: names.private_name(user).unwrap_or("Discord user").to_owned(),
                     username: names.username(user).map(str::to_owned),
                     avatar: names.avatar(None, user),
                     decoration: names.decoration(None, user),
@@ -1772,6 +1773,8 @@ impl Tracker {
                 Some(nickname) => self.nicknames.insert(id.to_owned(), nickname.to_owned()),
                 None => self.nicknames.remove(id),
             };
+            self.write_names()
+                .set_friend_nickname(id, self.nicknames.get(id).map(String::as_str));
         }
         // When a friendship began, kept for friends alone: a request keeps
         // its own `since`, and a block needs none.
@@ -1828,7 +1831,7 @@ impl Tracker {
         // What each list shows of a person, found as building it would, so
         // the names it uses stay remembered.
         let shown = |hasher: &mut DefaultHasher, user: &String| {
-            (user, names.user_name(user), names.avatar_hash(user)).hash(hasher);
+            (user, names.private_name(user), names.avatar_hash(user)).hash(hasher);
         };
         let mut hasher = DefaultHasher::new();
         for user in &self.friends {
@@ -2006,7 +2009,7 @@ impl Tracker {
         let mut hasher = DefaultHasher::new();
         (private, marks).hash(&mut hasher);
         for user in &private.recipients {
-            names.user_name(user).hash(&mut hasher);
+            names.private_name(user).hash(&mut hasher);
         }
         if private.group {
             self.group_online(private).hash(&mut hasher);
@@ -2038,7 +2041,7 @@ impl Tracker {
         call.and_then(PrivateCall::chosen_region).hash(&mut hasher);
         (self.unreads.last_message(&private.id) == 0).hash(&mut hasher);
         for user in call.into_iter().flat_map(|call| &call.ringing) {
-            (user, names.user_name(user), names.avatar_hash(user)).hash(&mut hasher);
+            (user, names.private_name(user), names.avatar_hash(user)).hash(&mut hasher);
         }
         if private.request {
             self.previews.get(&private.id).hash(&mut hasher);
@@ -2049,7 +2052,7 @@ impl Tracker {
     /// A DM or group DM as the DM list shows it.
     fn conversation(&self, private: &Private, marks: Marks, names: &Names) -> Conversation {
         let (muted, unread, mentions, last_read) = marks;
-        let name = |user: &String| names.user_name(user).unwrap_or("Discord user");
+        let name = |user: &String| names.private_name(user).unwrap_or("Discord user");
         // A friend's DM goes by the nickname this account gave them.
         let nickname = |user: &String| self.nicknames.get(user).map(String::as_str);
         let title = match (&private.name, private.recipients.as_slice()) {

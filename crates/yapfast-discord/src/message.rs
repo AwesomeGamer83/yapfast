@@ -1616,6 +1616,8 @@ pub struct Names {
     bots: HashSet<Id>,
     /// Server nicknames by server and user id.
     nicknames: HashMap<(Id, Id), String>,
+    /// The nicknames this account gave its friends, by user id.
+    friends: HashMap<Id, String>,
     /// Members whose server profile is known, with or without a nickname.
     members: HashSet<(Id, Id)>,
     /// Avatar hashes by user id, of those who set one.
@@ -2183,13 +2185,44 @@ impl Names {
             .map(String::as_str)
     }
 
+    ///
+    /// As Discord's client has them: in a server, their nickname there,
+    /// then the nickname this account gave them as a friend, then their
+    /// display name; elsewhere the friend nickname, then the display name.
     pub fn name(&self, guild: &str, user: &str) -> Option<&str> {
         let user_id = id(user)?;
         self.touch(user_id);
         id(guild)
             .and_then(|guild| self.nicknames.get(&(guild, user_id)))
+            .or_else(|| self.friends.get(&user_id))
             .or_else(|| self.users.get(&user_id))
             .map(String::as_str)
+    }
+
+    /// A user's name outside servers: the nickname this account gave them
+    /// as a friend, else their display name.
+    pub fn private_name(&self, user: &str) -> Option<&str> {
+        let user_id = id(user)?;
+        self.touch(user_id);
+        self.friends
+            .get(&user_id)
+            .or_else(|| self.users.get(&user_id))
+            .map(String::as_str)
+    }
+
+    /// Sets the nickname this account gave a friend, or takes it away.
+    pub fn set_friend_nickname(&mut self, user: &str, nickname: Option<&str>) {
+        let Some(user) = id(user) else {
+            return;
+        };
+        let nickname = nickname.filter(|nickname| !nickname.is_empty());
+        if self.friends.get(&user).map(String::as_str) != nickname {
+            match nickname {
+                Some(nickname) => self.friends.insert(user, nickname.to_owned()),
+                None => self.friends.remove(&user),
+            };
+            self.version += 1;
+        }
     }
 
     /// The address of the avatar Discord shows for a user: their server
@@ -3432,6 +3465,22 @@ mod tests {
                 .avatar(None, "2")
                 .ends_with("/avatars/2/abc.png?size=128")
         );
+    }
+
+    #[test]
+    fn a_friend_nickname_names_them_outside_servers_and_under_a_server_nickname() {
+        let mut names = Names::default();
+        names.learn_user(&json!({"id": "2", "username": "ann", "global_name": "Ann"}));
+        names.learn_member("10", &json!({"user": {"id": "2"}, "nick": "Annie"}));
+        let version = names.version();
+        names.set_friend_nickname("2", Some("Sis"));
+        assert!(names.version() > version, "shown again");
+        assert_eq!(names.name(crate::ready::PRIVATE, "2"), Some("Sis"), "in DMs");
+        assert_eq!(names.private_name("2"), Some("Sis"));
+        assert_eq!(names.name("10", "2"), Some("Annie"), "a server nickname comes first");
+        assert_eq!(names.name("11", "2"), Some("Sis"), "a server without one");
+        names.set_friend_nickname("2", None);
+        assert_eq!(names.name(crate::ready::PRIVATE, "2"), Some("Ann"));
     }
 
     #[test]
