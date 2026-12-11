@@ -26,9 +26,10 @@ use crate::{
     chat::Event,
 };
 
-/// 20 ms mono frame at 48 kHz.
+/// 20 ms frame at 48 kHz, in samples per channel.
 const FRAME_SAMPLES: usize = 960;
-/// Bitrate for voice messages (96 kbps mono Opus).
+/// Bitrate for voice messages (96 kbps mono Opus), unless the raw
+/// microphone is on.
 const BITRATE: i32 = 96_000;
 /// Maximum recording length: 5 minutes (~3.6 MB compressed).
 const MAX_DURATION_MS: u64 = 5 * 60 * 1000;
@@ -195,6 +196,18 @@ pub fn finish(room: &str) -> Result<RecordedVoice> {
     }
 }
 
+/// How a voice message is encoded: mono at 96 kbps, or with the raw
+/// microphone on, as the call sends it: its bitrate and constant bitrate,
+/// in stereo with the stereo microphone, the encoder tuned as for a raw
+/// microphone.
+fn encoding(modules: crate::voice_modules::Modules) -> (u16, i32, bool) {
+    if modules.raw {
+        (modules.channels(), modules.bitrate(), true)
+    } else {
+        (1, BITRATE, false)
+    }
+}
+
 fn record_loop(
     room: String,
     device: Option<String>,
@@ -202,11 +215,13 @@ fn record_loop(
     cancelled: Arc<AtomicBool>,
     events: UnboundedSender<Event>,
 ) -> Result<Option<RecordedVoice>> {
+    let modules = crate::voice_modules::get();
+    let (channels, bitrate, raw) = encoding(modules);
     let mut input = match Input::<f32>::open_raw(
         device.as_deref(),
         "Yapfast Voice Message",
         RATE,
-        1,
+        channels,
         Duration::from_millis(20),
     ) {
         Ok(input) => input,
@@ -216,7 +231,7 @@ fn record_loop(
                 None,
                 "Yapfast Voice Message",
                 RATE,
-                1,
+                channels,
                 Duration::from_millis(20),
             )?
         }
@@ -224,26 +239,32 @@ fn record_loop(
     };
     // Opus's general mode, not its speech mode with its high-pass filter and
     // error correction a file doesn't need.
-    let mut encoder = Encoder::new(1, Application::Audio, BITRATE)?;
+    let mut encoder = Encoder::new(channels, Application::Audio, bitrate)?;
+    if raw {
+        encoder.set_raw(true)?;
+        encoder.set_constant_bitrate(modules.constant_bitrate)?;
+    }
     let serial = rand::random::<u32>();
-    let mut writer = OggOpusWriter::new(serial);
-    let mut pcm = [0.0f32; FRAME_SAMPLES];
+    let mut writer = OggOpusWriter::new(serial, channels as u8);
+    let mut frame = [0.0f32; FRAME_SAMPLES * 2];
+    let pcm = &mut frame[..FRAME_SAMPLES * usize::from(channels)];
     let mut opus_buf = [0u8; 4000];
     let mut peaks: Vec<u8> = Vec::with_capacity(256);
     let mut frames: u64 = 0;
     let mut last_report = Instant::now();
 
     while !stop.load(Ordering::Relaxed) {
-        if let Err(error) = input.read(&mut pcm) {
+        if let Err(error) = input.read(pcm) {
             if stop.load(Ordering::Relaxed) {
                 break;
             }
             return Err(error.context("could not read from the microphone"));
         }
-        let encoded = encoder.encode_float(&pcm, &mut opus_buf)?;
+        let encoded = encoder.encode_float(pcm, &mut opus_buf)?;
         writer.push_packet(&opus_buf[..encoded]);
 
-        let rms = (pcm.iter().map(|&s| s * s).sum::<f32>() / FRAME_SAMPLES as f32).sqrt();
+        // Both channels count toward a stereo frame's level.
+        let rms = (pcm.iter().map(|&s| s * s).sum::<f32>() / pcm.len() as f32).sqrt();
         // Perceptual curve matching voice levels cleanly across 0..=255.
         let level = ((rms * 3.2).clamp(0.0, 1.0).powf(0.6) * 255.0).round() as u8;
         peaks.push(level);
@@ -289,6 +310,27 @@ fn record_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Without the raw microphone a voice message stays mono at 96 kbps;
+    /// with it, it goes as the call: its bitrate, stereo with the stereo
+    /// microphone, the encoder tuned raw.
+    #[test]
+    fn a_voice_message_follows_the_raw_microphone_only_when_its_on() {
+        use crate::voice_modules::Modules;
+        let plain = Modules {
+            stereo: true,
+            bitrate_kbps: 256,
+            ..Modules::default()
+        };
+        assert_eq!(encoding(plain), (1, 96_000, false));
+        let raw = Modules { raw: true, ..plain };
+        assert_eq!(encoding(raw), (2, 256_000, true));
+        let mono = Modules {
+            stereo: false,
+            ..raw
+        };
+        assert_eq!(encoding(mono), (1, 256_000, true));
+    }
 
     #[test]
     fn a_stopped_recording_plays_back_then_sends_without_a_copy() {

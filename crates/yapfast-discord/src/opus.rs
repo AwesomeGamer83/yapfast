@@ -53,6 +53,15 @@ const SET_BITRATE: c_int = 4002;
 const SET_VBR: c_int = 4006;
 const SET_INBAND_FEC: c_int = 4012;
 const SET_PACKET_LOSS_PERC: c_int = 4014;
+const SET_BANDWIDTH: c_int = 4008;
+const SET_COMPLEXITY: c_int = 4010;
+const GET_COMPLEXITY: c_int = 4011;
+const SET_DTX: c_int = 4016;
+/// `OPUS_BANDWIDTH_FULLBAND`, 20 kHz, and `OPUS_AUTO`.
+const FULLBAND: c_int = 1105;
+const AUTO: c_int = -1000;
+/// libopus's most thorough search.
+const MOST_COMPLEXITY: c_int = 10;
 
 /// What an encoder is tuned for.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -67,6 +76,10 @@ pub enum Application {
 pub struct Encoder {
     raw: NonNull<RawEncoder>,
     channels: usize,
+    /// Its own complexity and whether it's the speech mode, to go back to
+    /// from [`Encoder::set_raw`].
+    complexity: c_int,
+    voice: bool,
 }
 
 // SAFETY: an encoder is used from one thread at a time, through `&mut`.
@@ -97,9 +110,16 @@ impl Encoder {
         let Some(raw) = NonNull::new(raw).filter(|_| error == 0) else {
             bail!("could not start the Opus encoder ({error})");
         };
+        let mut complexity: c_int = 0;
+        // SAFETY: GET_COMPLEXITY writes one int through the pointer given.
+        let got = unsafe {
+            opus_encoder_ctl(raw.as_ptr(), GET_COMPLEXITY, &mut complexity as *mut c_int)
+        };
         let encoder = Self {
             raw,
             channels: usize::from(channels),
+            complexity: if got < 0 { MOST_COMPLEXITY } else { complexity },
+            voice: application == APPLICATION_VOIP,
         };
         // A control libopus refuses leaves the encoder at defaults that don't
         // match what the caller asked for, so report it; returning early drops
@@ -117,6 +137,22 @@ impl Encoder {
     /// Changes the bit rate, in bit/s, from the next frame on.
     pub fn set_bitrate(&mut self, bitrate: i32) -> Result<()> {
         set(self, SET_BITRATE, bitrate, "the bitrate")
+    }
+
+    /// Tunes it for a raw microphone, as patched Discord voice modules do
+    /// (`true`): the most thorough search, the full 20 kHz band whatever the
+    /// bitrate, and no forward error correction or silence left out, which
+    /// would spend bits or drop quiet sound. `false` gives it back its own.
+    pub fn set_raw(&mut self, raw: bool) -> Result<()> {
+        let (complexity, band) = if raw {
+            (MOST_COMPLEXITY, FULLBAND)
+        } else {
+            (self.complexity, AUTO)
+        };
+        set(self, SET_COMPLEXITY, complexity, "the complexity")?;
+        set(self, SET_BANDWIDTH, band, "the bandwidth")?;
+        set(self, SET_INBAND_FEC, c_int::from(!raw && self.voice), "inband FEC")?;
+        set(self, SET_DTX, 0, "DTX")
     }
 
     /// Spends the bit rate on every frame (`true`), or on average, as
@@ -298,6 +334,42 @@ mod tests {
             .map(|pair| pair[0])
             .collect();
         assert!(encoder.encode_float(&mono, &mut packet).unwrap() > 3);
+    }
+
+    /// The complexity the encoder has now.
+    fn complexity(encoder: &Encoder) -> c_int {
+        let mut complexity: c_int = 0;
+        // SAFETY: GET_COMPLEXITY writes one int.
+        unsafe {
+            opus_encoder_ctl(encoder.raw.as_ptr(), GET_COMPLEXITY, &mut complexity as *mut c_int)
+        };
+        complexity
+    }
+
+    /// Raw, it searches hardest and codes the full band even for a quiet
+    /// low tone, which libopus left to itself would narrow; then it's as
+    /// before again.
+    #[test]
+    fn a_raw_microphone_encodes_the_full_band_at_full_complexity() {
+        let mut encoder = Encoder::new(2, Application::Audio, 128_000).unwrap();
+        let own = complexity(&encoder);
+        let mut packet = [0u8; 1500];
+        encoder.set_raw(true).unwrap();
+        assert_eq!(complexity(&encoder), 10);
+        for _ in 0..5 {
+            let length = encoder.encode_float(&tone(), &mut packet).unwrap();
+            assert!(length > 1);
+            // The TOC's configuration: fullband is hybrid's 14 and 15 or
+            // CELT's 28 to 31.
+            let config = packet[0] >> 3;
+            assert!(matches!(config, 14 | 15 | 28..=31), "config {config}");
+        }
+        encoder.set_raw(false).unwrap();
+        assert_eq!(complexity(&encoder), own);
+        // The speech mode gets its error correction back.
+        let mut voice = Encoder::new(1, Application::Voice, 64_000).unwrap();
+        voice.set_raw(true).unwrap();
+        voice.set_raw(false).unwrap();
     }
 
     #[test]

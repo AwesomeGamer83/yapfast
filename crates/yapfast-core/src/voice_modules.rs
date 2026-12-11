@@ -106,6 +106,7 @@ pub fn set(modules: Modules) {
     {
         yapfast_discord::voice::set_bitrate(modules.bitrate());
         yapfast_discord::voice::set_constant_bitrate(modules.constant_bitrate);
+        yapfast_discord::voice::set_raw(modules.raw);
     }
 }
 

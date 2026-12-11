@@ -580,6 +580,51 @@ mod tests {
         .unwrap()
     }
 
+    /// A voice message recorded with the raw stereo microphone, as the
+    /// recorder makes it: an Ogg Opus stream of two channels, encoded for a
+    /// raw microphone. ffmpeg, which Chromium's own Ogg Opus playback
+    /// shares its parsing with, reads both channels apart: the left's tone,
+    /// the right's silence.
+    #[test]
+    fn a_raw_stereo_voice_message_plays_both_channels() {
+        use yapfast_discord::{
+            ogg_opus::OggOpusWriter,
+            opus::{Application, Encoder},
+        };
+        let mut encoder = Encoder::new(2, Application::Audio, 128_000).unwrap();
+        encoder.set_raw(true).unwrap();
+        let mut writer = OggOpusWriter::new(7, 2);
+        let mut packet = [0u8; 4000];
+        for frame in 0..50 {
+            let pcm: Vec<f32> = (0..960)
+                .flat_map(|at| {
+                    let t = (frame * 960 + at) as f32 / RATE as f32;
+                    [(t * 440.0 * std::f32::consts::TAU).sin() * 0.5, 0.0]
+                })
+                .collect();
+            let length = encoder.encode_float(&pcm, &mut packet).unwrap();
+            writer.push_packet(&packet[..length]);
+        }
+        let ogg = writer.finish();
+        let (_control, controls) = mpsc::channel();
+        let (reported, _reports) = tokio::sync::mpsc::unbounded_channel();
+        let mut speakers = Kept::default();
+        assert!(play(&ogg, &mut speakers, &controls, &normal(), &reported, None).unwrap());
+        let seconds = speakers.0.len() as f32 / 2.0 / RATE as f32;
+        assert!((seconds - 1.0).abs() < 0.1, "played {seconds} s");
+        let loudness = |channel: usize| {
+            speakers.0[channel..]
+                .iter()
+                .step_by(2)
+                .map(|sample| f64::from(*sample).abs())
+                .sum::<f64>()
+        };
+        assert!(loudness(0) > 50.0 * loudness(1).max(1.0), "the left alone");
+        let pitch = crossings(&speakers.0);
+        // Short of 880 by the encoder's start-up, a few dozen ms.
+        assert!((pitch - 880.0).abs() < 88.0, "a 440 Hz tone: {pitch}");
+    }
+
     #[test]
     fn plays_a_recording_to_its_end_telling_how_far_it_got() {
         let (_control, controls) = mpsc::channel();

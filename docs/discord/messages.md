@@ -455,7 +455,13 @@ Yapfast is back, rather than showing an error.
   RFC 7845 Ogg Opus stream (96 kbps in Opus's general mode, capped at 5
   minutes). The microphone opens raw, skipping Windows' effects even where
   Settings lets calls have them, and nothing else processes it: no noise
-  suppression, echo cancelling or automatic gain, which only calls apply. It shows live elapsed
+  suppression, echo cancelling or automatic gain, which only calls apply.
+  With Voice & video's Raw microphone on, it's encoded as the call sends
+  the raw microphone instead: at the call's bitrate (128 kbps unless
+  changed) and constant bitrate, the encoder tuned raw (complexity 10,
+  fullband, no FEC or DTX), and in stereo when Stereo microphone is on, the
+  `OpusHead` then saying two channels (mapping family 0, which every Ogg
+  Opus player reads). It shows live elapsed
   time and a waveform across the bar's width (`wave.rs`: one widget draws
   as many 3 px bars as fit, each the loudest of its stretch). Send sends it
   as it stands; Stop, a pause button, ends it and

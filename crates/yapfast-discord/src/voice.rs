@@ -363,6 +363,18 @@ pub fn bitrate() -> i32 {
     BITRATE.load(Ordering::Relaxed)
 }
 
+static RAW: AtomicBool = AtomicBool::new(false);
+
+/// Tunes every call's microphone encoder for a raw microphone, or back; a
+/// call going on takes it at its next frame. See [`crate::opus::Encoder::set_raw`].
+pub fn set_raw(on: bool) {
+    RAW.store(on, Ordering::Relaxed);
+}
+
+pub fn raw() -> bool {
+    RAW.load(Ordering::Relaxed)
+}
+
 /// Spends the bit rate on every frame, silence too, rather than on average,
 /// as stereo patches to Discord's own voice module do.
 pub fn set_constant_bitrate(on: bool) {

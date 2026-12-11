@@ -869,6 +869,17 @@ settings finds them in one place.
   mute still decide when it's sent. On Windows, turning it on also turns on
   "Let Windows process your microphone", since WASAPI's raw mode skips the
   system's effects, Equalizer APO among them; it can be turned off again.
+  The call's Opus encoder is tuned for it too, as the stereo patches to
+  Discord's voice module tune Discord's (`opus::Encoder::set_raw`, followed
+  at the next frame through `yapfast_discord::voice::set_raw`): complexity
+  10, the full 20 kHz band forced whatever the bitrate, and no in-band
+  error correction or discontinuous transmission. It stays in Opus's
+  general mode at 48 kHz, which has no speech high-pass filter, at the
+  bitrate below. Stereo stays the Stereo microphone's: on, both channels
+  go apart with no downmix; off, mono. Off, the encoder has libopus's own
+  complexity and band back, and nothing more is done per frame than
+  comparing the settings. A voice message recorded with it on goes the
+  same way (see [messages](messages.md)).
 - Stereo microphone (`stereo`) records two channels and sends them apart.
   The processing hears one channel, so a stereo microphone goes out raw. The
   call always encoded stereo; before, the microphone went in both channels

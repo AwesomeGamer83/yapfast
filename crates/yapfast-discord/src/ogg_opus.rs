@@ -20,9 +20,9 @@ pub struct OggOpusWriter {
 }
 
 impl OggOpusWriter {
-    /// Creates a new mono 48 kHz Ogg Opus writer and writes the mandatory
-    /// `OpusHead` and `OpusTags` header pages.
-    pub fn new(serial: u32) -> Self {
+    /// Creates a new 48 kHz Ogg Opus writer of `channels`, 1 or 2, and
+    /// writes the mandatory `OpusHead` and `OpusTags` header pages.
+    pub fn new(serial: u32, channels: u8) -> Self {
         let mut writer = Self {
             out: Vec::with_capacity(4096),
             serial,
@@ -34,7 +34,7 @@ impl OggOpusWriter {
         let mut head = Vec::with_capacity(19);
         head.extend_from_slice(b"OpusHead");
         head.push(1); // version
-        head.push(1); // channel count (mono)
+        head.push(channels.clamp(1, 2)); // channel count, for mapping family 0
         head.extend_from_slice(&PRE_SKIP.to_le_bytes());
         head.extend_from_slice(&48_000u32.to_le_bytes()); // input sample rate
         head.extend_from_slice(&0i16.to_le_bytes()); // output gain
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn ogg_opus_writer_produces_valid_headers_crc_and_eos() {
-        let mut writer = OggOpusWriter::new(0x1234_5678);
+        let mut writer = OggOpusWriter::new(0x1234_5678, 1);
         writer.push_packet(&[0xf8, 0xff, 0xfe]);
         writer.push_packet(&[0xf8, 0xff, 0xfe]);
         let bytes = writer.finish();

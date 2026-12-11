@@ -399,8 +399,9 @@ fn codecs() -> Value {
 /// The call's audio and video, kept across moves and reconnections.
 struct Media {
     encoder: opus::Encoder,
-    /// The bit rate and whether it's constant, as the encoder was last set.
-    encoding: (i32, bool),
+    /// The bit rate, whether it's constant, and whether it's tuned for a raw
+    /// microphone, as the encoder was last set.
+    encoding: (i32, bool, bool),
     /// One frame of the microphone, in both channels, and its Opus packet.
     pcm: Vec<f32>,
     packet: Vec<u8>,
@@ -560,7 +561,7 @@ impl Media {
     ) -> Result<Self> {
         Ok(Self {
             encoder: opus::Encoder::new(2, opus::Application::Audio, BITRATE)?,
-            encoding: (BITRATE, false),
+            encoding: (BITRATE, false, false),
             pcm: vec![0.0; FRAME * 2],
             packet: vec![0; 1500],
             out: Vec::new(),
@@ -836,21 +837,32 @@ impl Media {
         }
     }
 
-    /// Takes up the bit rate chosen in Voice settings, when it changed.
-    /// One libopus refuses keeps the last, and says so once, as it isn't
-    /// asked again until the setting changes.
+    /// Takes up the bit rate and raw microphone chosen in Voice settings,
+    /// when they changed. One libopus refuses keeps the last, and says so
+    /// once, as it isn't asked again until the setting changes.
     fn follow_bitrate(&mut self) {
-        let wanted = (crate::voice::bitrate(), crate::voice::constant_bitrate());
+        let wanted = (
+            crate::voice::bitrate(),
+            crate::voice::constant_bitrate(),
+            crate::voice::raw(),
+        );
         if wanted == self.encoding {
             return;
         }
-        let (bitrate, constant) = wanted;
+        let (bitrate, constant, raw) = wanted;
         let set = self
             .encoder
             .set_bitrate(bitrate)
-            .and_then(|()| self.encoder.set_constant_bitrate(constant));
+            .and_then(|()| self.encoder.set_constant_bitrate(constant))
+            .and_then(|()| {
+                if raw == self.encoding.2 {
+                    Ok(())
+                } else {
+                    self.encoder.set_raw(raw)
+                }
+            });
         match set {
-            Ok(()) => tracing::info!(bitrate, constant, "the call's microphone bitrate changed"),
+            Ok(()) => tracing::info!(bitrate, constant, raw, "the call's microphone encoding changed"),
             Err(error) => tracing::warn!(%error, bitrate, "the call keeps its bitrate"),
         }
         self.encoding = wanted;
