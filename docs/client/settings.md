@@ -47,8 +47,9 @@ a slider with its value beside it), and anything wider under them
   (`catalog::restore`; a device, a font, a theme or what the applied
   theme keeps for itself has no default and stays).
 - Voice & Video's Advanced and Advanced's Network are folded: the title
-  is a button with a chevron, and a dot beside it says something inside
-  isn't at its default. What's open is kept while Settings is
+  is a button with a chevron. Beside Network's, a dot says something
+  inside isn't at its default; Voice & Video's Advanced has none
+  (`Card::dots_changes`), its Reset saying as much. What's open is kept while Settings is
   (`Settings::folds`).
 - In a build with Matrix, a setting only Discord calls use has a
   "Discord" badge after its name. A build without Matrix shows none.

@@ -2967,6 +2967,8 @@ fn voices_advanced_folds_and_a_raw_microphone_rests_the_processing() {
     );
     let _ = app.update(crate::app::settings(Event::Fold(Card::VoiceAdvanced)));
     assert!(!shows(&app, "Raw microphone"), "folded again");
+    // Changed, its title has no dot; Network's still does.
+    assert!(!Card::VoiceAdvanced.dots_changes() && Card::Network.dots_changes());
 }
 
 /// A setting's info button shows its longer explanation, one at a time.

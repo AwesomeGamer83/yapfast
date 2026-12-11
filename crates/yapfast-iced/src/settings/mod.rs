@@ -990,7 +990,7 @@ impl<'a> Page<'a> {
             section.fold(
                 self.unfolded(card),
                 crate::app::settings(Event::Fold(card)),
-                changed,
+                changed && card.dots_changes(),
             )
         } else {
             section

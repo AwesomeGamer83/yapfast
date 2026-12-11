@@ -143,6 +143,12 @@ impl Card {
     pub fn folds(self) -> bool {
         matches!(self, Card::VoiceAdvanced | Card::Network)
     }
+
+    /// Whether its folded title has a dot while one of its settings is
+    /// changed. Voice & video's Advanced has none: its Reset says as much.
+    pub fn dots_changes(self) -> bool {
+        self != Card::VoiceAdvanced
+    }
 }
 
 /// A setting as the table has it.
