@@ -167,8 +167,9 @@ The call's views and what they do are in `call/`.
   in it with Join the call, or Accept and Decline while it rings. Its
   height is measured against a one-line composer, so it keeps it while a
   draft grows and the messages give way; only a draft taller than their
-  room takes from it. In the call, the grip along its bottom edge drags
-  it taller or shorter, staying under the pointer where it was taken: a
+  room takes from it. In the call or out of it, the grip along its bottom
+  edge drags it taller or shorter, one height for both (out of the call
+  it's 210 px until dragged; a double click puts it back), staying under the pointer where it was taken: a
   drag's pointer comes from the whole window, and `call::update` puts it
   in the terms of the content under Yapfast's own title bar, where the
   press was seen. A call

@@ -24,8 +24,8 @@ use crate::{
     widgets::{At, Hooks, Inner, Renderer, Wrap},
 };
 
-/// A DM's call panel above its messages: the least it takes while in the
-/// call, and its height while offering to join.
+/// A DM's call panel above its messages: the least it takes, in the call
+/// or offering to join it, and its height offering to join until dragged.
 const CALL_LEAST: f32 = 160.0;
 /// The share of the room it takes by itself, unless dragged; and what's
 /// left for the messages at its tallest.
@@ -68,11 +68,13 @@ fn dm_call_shown(app: &App) -> Option<&ChatRoom> {
 pub fn dm_panel_height(app: &App, below_header: f32) -> f32 {
     let above = app.window.height - below_header;
     let room = (crate::composer::composer_rest_top(app) - above).max(0.0);
-    if !crate::call::stage::voice_here(app) {
-        return INVITE;
-    }
     let left = (crate::composer::composer_top(app) - above).max(0.0);
-    panel_beside_draft(room, left, app.layout.dm_call_height, app.call.focus.is_some())
+    let dragged = app.layout.dm_call_height;
+    // Out of the call it's as tall as dragged, in it or out, else its own.
+    if !crate::call::stage::voice_here(app) {
+        return dragged.map_or(INVITE, |_| panel_beside_draft(room, left, dragged, false));
+    }
+    panel_beside_draft(room, left, dragged, app.call.focus.is_some())
 }
 
 /// The panel's height in the `room` above a one-line composer, with `left`
@@ -138,20 +140,8 @@ pub fn dm_call_view(app: &App) -> Option<Element<'_, Message>> {
     };
     let theme = &app.theme;
     let stage = theme.stage;
-    if !in_call {
-        return Some(
-            column![
-                container(body)
-                    .width(Length::Fill)
-                    .height(height - 1.0)
-                    .style(move |_| fill(stage)),
-                controls::bar(theme.edge, Length::Fill, 1),
-            ]
-            .into(),
-        );
-    }
-    // In the call its bottom edge drags it taller or shorter; a double
-    // click puts it back.
+    // In the call or out, its bottom edge drags it taller or shorter, one
+    // height for both; a double click puts it back.
     let held = app.call.panel_drag.is_some();
     let pill = if held { theme.accent } else { theme.muted };
     let grip = iced::widget::mouse_area(

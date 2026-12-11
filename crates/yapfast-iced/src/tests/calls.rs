@@ -2165,20 +2165,29 @@ fn grip_rows(app: &App, x: f32) -> Option<(f32, f32)> {
 /// taken, and follows it by as much as it moves, with Yapfast's own title
 /// bar over the window as without: the press is seen under the bar, while
 /// the drag's pointer comes from the whole window, and it jumped by the
-/// bar's height.
+/// bar's height. Out of the call, its box offering to join drags the same.
 #[test]
 fn the_dm_call_panels_grip_stays_under_the_pointer() {
-    for own_bar in [false, true] {
+    for (own_bar, in_it) in [(false, true), (true, true), (true, false)] {
         let (mut app, _folder, _) = in_call();
         app.shell.own_title_bar = own_bar;
         super::change(&mut app, |state| {
             let riley = state.rooms.iter_mut().find(|room| room.id == "riley").expect("Riley's DM");
             let riley = std::sync::Arc::make_mut(riley);
             riley.capabilities.dm_calls = true;
-            state.voice.room = Some("riley".into());
+            riley.people = vec![yapfast_core::chat::VoicePerson {
+                id: "riley".into(),
+                name: "Riley".into(),
+                ..Default::default()
+            }];
+            if in_it {
+                state.voice.room = Some("riley".into());
+            }
         });
         app.client.dispatch(Action::Open("riley".into()));
         let _ = app.sync();
+        assert_eq!(crate::call::stage::voice_here(&app), in_it);
+        assert_eq!(shows(&app, "Join the call"), !in_it);
         let bar = crate::window_bar::bar_height(&app);
         assert_eq!(bar > 0.0, own_bar);
         let x = crate::conversation::chat_left(&app) + 200.0;
