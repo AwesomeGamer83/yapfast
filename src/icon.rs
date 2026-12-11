@@ -395,6 +395,138 @@ pub fn set_taskbar(window: windows_sys::Win32::Foundation::HWND, unread: u8) {
     }
 }
 
+/// The icon a pin on the taskbar shows, as a file: the shell takes a pinned
+/// program's icon from the relaunch icon its window names, else from the
+/// program file, never from the icon the window shows. None for the default
+/// artwork, the program's own. Any other is saved in `root` as an .ico named
+/// by its look, written once, so a new colour is a new file the shell's icon
+/// cache can't take for the old one.
+#[cfg(windows)]
+pub fn pinned_icon(root: &Path, artwork: &Artwork) -> Option<std::path::PathBuf> {
+    use image::codecs::ico::{IcoEncoder, IcoFrame};
+    let name = match artwork {
+        Artwork::Default => return None,
+        Artwork::Theme(theme) => format!(
+            "taskbar-icon-{:06x}-{:06x}.ico",
+            theme.accent.rgb_part(),
+            theme.on_accent.rgb_part()
+        ),
+        // FNV-1a over its pixels.
+        Artwork::Custom(image) => format!(
+            "taskbar-icon-custom-{:016x}.ico",
+            image.as_raw().iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            })
+        ),
+    };
+    let path = root.join(name);
+    if path.exists() {
+        return Some(path);
+    }
+    let frames: Vec<IcoFrame<'static>> = [16, 24, 32, 48, 64, 256]
+        .into_iter()
+        .filter_map(|size| {
+            let icon = artwork.window(size)?;
+            IcoFrame::as_png(
+                &icon.pixels,
+                icon.width,
+                icon.height,
+                image::ExtendedColorType::Rgba8,
+            )
+            .ok()
+        })
+        .collect();
+    let written = tempfile::NamedTempFile::new_in(root)
+        .map_err(image::ImageError::IoError)
+        .and_then(|mut file| {
+            IcoEncoder::new(&mut file).encode_images(&frames)?;
+            file.persist(&path)
+                .map_err(|error| image::ImageError::IoError(error.error))
+        });
+    match written {
+        Ok(_) => Some(path),
+        Err(error) => {
+            tracing::warn!(%error, "could not save the taskbar pin's icon");
+            None
+        }
+    }
+}
+
+/// Names on the window what a pin on the taskbar starts and shows: this
+/// program, as Yapfast, with `icon` (the program's own when None). The
+/// shell reads these only with the window's app ID, which is the one
+/// Yapfast's notifications have. A pin made before keeps the icon it had
+/// until it's unpinned and pinned again.
+#[cfg(windows)]
+pub fn set_relaunch(window: windows_sys::Win32::Foundation::HWND, icon: Option<&Path>) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{
+        Win32::{
+            Foundation::{HWND, PROPERTYKEY},
+            System::{
+                Com::{
+                    CoTaskMemAlloc,
+                    StructuredStorage::{PROPVARIANT, PropVariantClear},
+                },
+                Variant::VT_LPWSTR,
+            },
+            UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow},
+        },
+        core::{GUID, PWSTR},
+    };
+    // System.AppUserModel's properties: RelaunchCommand 2, RelaunchIconResource
+    // 3, RelaunchDisplayNameResource 4, ID 5.
+    const APP_USER_MODEL: GUID = GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3);
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    let wide = |text: &std::ffi::OsStr| -> Vec<u16> {
+        text.encode_wide().chain(std::iter::once(0)).collect()
+    };
+    let mut command = std::ffi::OsString::from("\"");
+    command.push(&program);
+    command.push("\"");
+    let mut icon_resource = icon.map_or_else(|| program.clone().into_os_string(), Into::into);
+    icon_resource.push(",0");
+    let values = [
+        (2, wide(&command)),
+        (3, wide(&icon_resource)),
+        (4, wide("Yapfast".as_ref())),
+        (5, wide(APP_ID.as_ref())),
+    ];
+    // SAFETY: the window is live on this thread. Each value is a string in
+    // COM's memory, as PropVariantClear frees it once the store has copied
+    // it.
+    let result = unsafe {
+        SHGetPropertyStoreForWindow::<IPropertyStore>(HWND(window)).and_then(|store| {
+            for (pid, value) in &values {
+                let memory = CoTaskMemAlloc(size_of_val(value.as_slice())).cast::<u16>();
+                if memory.is_null() {
+                    return Err(windows::Win32::Foundation::E_OUTOFMEMORY.into());
+                }
+                memory.copy_from_nonoverlapping(value.as_ptr(), value.len());
+                let mut variant = PROPVARIANT::default();
+                let inner = &mut *variant.Anonymous.Anonymous;
+                inner.vt = VT_LPWSTR;
+                inner.Anonymous.pwszVal = PWSTR(memory);
+                let set = store.SetValue(
+                    &PROPERTYKEY {
+                        fmtid: APP_USER_MODEL,
+                        pid: *pid,
+                    },
+                    &variant,
+                );
+                PropVariantClear(&mut variant)?;
+                set?;
+            }
+            Ok(())
+        })
+    };
+    if let Err(error) = result {
+        tracing::warn!(%error, "could not name the taskbar pin's icon");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,6 +543,65 @@ mod tests {
                 .iter()
                 .any(|pixel| pixel[3] == 255)
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_window_names_what_its_pin_starts_and_shows() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow};
+        // SAFETY: a plain window of a system class, on this thread.
+        let window = unsafe {
+            windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED).ok().ok();
+            CreateWindowExW(0, windows_sys::w!("STATIC"), windows_sys::w!("pin"), 0, 0, 0, 10, 10, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null())
+        };
+        assert!(!window.is_null());
+        let read = |pid: u32| -> String {
+            use windows::Win32::{
+                Foundation::{HWND, PROPERTYKEY},
+                UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow},
+            };
+            // SAFETY: the window made above; the value read is a string.
+            unsafe {
+                let store = SHGetPropertyStoreForWindow::<IPropertyStore>(HWND(window)).unwrap();
+                let mut value = store
+                    .GetValue(&PROPERTYKEY {
+                        fmtid: windows::core::GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+                        pid,
+                    })
+                    .unwrap();
+                let text = value.Anonymous.Anonymous.Anonymous.pwszVal.to_string().unwrap();
+                windows::Win32::System::Com::StructuredStorage::PropVariantClear(&mut value).unwrap();
+                text
+            }
+        };
+        for _ in 0..3 {
+            set_relaunch(window, None);
+            set_relaunch(window, Some(Path::new("C:\\icons\\pin.ico")));
+        }
+        assert_eq!(read(5), APP_ID);
+        assert_eq!(read(3), "C:\\icons\\pin.ico,0");
+        assert_eq!(read(4), "Yapfast");
+        assert!(read(2).starts_with('"') && read(2).ends_with(".exe\""), "{}", read(2));
+        // SAFETY: the window made above.
+        unsafe { DestroyWindow(window) };
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_pin_has_an_icon_file_for_each_look_but_the_programs_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        assert!(pinned_icon(root, &Artwork::Default).is_none());
+        let themed = |id: &str| Artwork::load(root, IconTarget::Application, &IconChoice::Theme(id.into()));
+        let ids = ["graphite", "lavender"];
+        let first = pinned_icon(root, &themed(ids[0])).unwrap();
+        let modified = std::fs::metadata(&first).unwrap().modified().unwrap();
+        assert_eq!(pinned_icon(root, &themed(ids[0])).unwrap(), first, "written once");
+        assert_eq!(std::fs::metadata(&first).unwrap().modified().unwrap(), modified);
+        let icon = image::load_from_memory(&std::fs::read(&first).unwrap()).unwrap();
+        assert_eq!((icon.width(), icon.height()), (256, 256), "its largest frame");
+        let second = pinned_icon(root, &themed(ids[1])).unwrap();
+        assert_ne!(first, second, "another look, another file");
     }
 
     #[test]

@@ -375,5 +375,14 @@ On Windows, `build.rs` compiles `packaging/windows/yapfast.rc` with `llvm-rc`,
 or the Windows SDK's `rc.exe` where there is none,
 and links the icon into `yapfast.exe`, for Explorer and shortcuts; the window
 loads it from there for its title bar and the taskbar, each at the size
-Windows draws it. After changing `assets/icons/app/icon.svg`, run
+Windows draws it. A pin on the taskbar takes its icon from the window's
+relaunch properties, not from the icon the window shows, so the window also
+names the app ID notifications use (`System.AppUserModel.ID`), the
+program to start, "Yapfast", and the icon to pin with
+(`System.AppUserModel.Relaunch*`, `src/icon.rs`). That icon is the
+program's own for the default artwork; a theme's colours or a custom icon
+are saved once in the data folder as `taskbar-icon-….ico`, named by the
+look, so the shell's icon cache can't confuse one colour with another. A pin
+made before keeps the icon it was pinned with until it's pinned again.
+After changing `assets/icons/app/icon.svg`, run
 `scripts/make-windows-icon` to regenerate `assets/icons/app/yapfast.ico`.
