@@ -132,42 +132,88 @@ pub fn fitted(source: &[u8], from: (u32, u32), to: (u32, u32), cover: bool) -> V
     let (sx, sy) = (crop_width / width as f32, crop_height / height as f32);
     // Straight pixels (the GPU's) are weighted by their alpha.
     let straight = crate::renderer::gpu();
+    // Each source pixel counts by how much of it the output pixel covers,
+    // so a scale that isn't whole (64 to 24 at 150%) keeps edges sharp
+    // instead of averaging the neighbours' pixels in whole.
+    let columns = Coverage::new(crop_x, sx, width, source_width);
+    let rows = Coverage::new(crop_y, sy, height, source_height);
     let mut out = vec![0u8; (width * height * 4) as usize];
-    let span = |start: f32, step: f32, index: u32, limit: u32| {
-        let from = ((start + index as f32 * step) as u32).min(limit - 1);
-        let to = ((start + (index + 1) as f32 * step).ceil() as u32).clamp(from + 1, limit);
-        (from, to)
-    };
     for y in 0..height {
-        let (y0, y1) = span(crop_y, sy, y, source_height);
+        let (top, row_weights) = rows.span(y);
         for x in 0..width {
-            let (x0, x1) = span(crop_x, sx, x, source_width);
-            let mut sum = [0u32; 4];
-            for row in y0..y1 {
-                let start = ((row * source_width + x0) * 4) as usize;
-                for pixel in source[start..start + ((x1 - x0) * 4) as usize]
-                    .as_chunks::<4>()
-                    .0
-                {
-                    let weight = if straight { u32::from(pixel[3]) } else { 1 };
+            let (left, column_weights) = columns.span(x);
+            let (mut sum, mut total) = ([0f32; 4], 0f32);
+            for (row, &wy) in (top..).zip(row_weights) {
+                let start = ((row * source_width + left) * 4) as usize;
+                let pixels = source[start..start + column_weights.len() * 4].as_chunks::<4>().0;
+                for (pixel, &wx) in pixels.iter().zip(column_weights) {
+                    let weight = wx * wy;
+                    let alpha = f32::from(pixel[3]) * weight;
+                    let colour_weight = if straight { alpha } else { weight };
                     for channel in 0..3 {
-                        sum[channel] += u32::from(pixel[channel]) * weight;
+                        sum[channel] += f32::from(pixel[channel]) * colour_weight;
                     }
-                    sum[3] += u32::from(pixel[3]);
+                    sum[3] += alpha;
+                    total += weight;
                 }
             }
-            let count = (y1 - y0) * (x1 - x0);
             let at = ((y * width + x) * 4) as usize;
-            let colour_count = if straight { sum[3] } else { count };
-            for channel in 0..3 {
-                out[at + channel] = (sum[channel] + colour_count / 2)
-                    .checked_div(colour_count)
-                    .unwrap_or(0) as u8;
+            let colour_total = if straight { sum[3] } else { total };
+            if colour_total > 0.0 {
+                for channel in 0..3 {
+                    out[at + channel] = (sum[channel] / colour_total).round().min(255.0) as u8;
+                }
             }
-            out[at + 3] = ((sum[3] + count / 2) / count) as u8;
+            if total > 0.0 {
+                out[at + 3] = (sum[3] / total).round().min(255.0) as u8;
+            }
         }
     }
     out
+}
+
+/// Along one side, the source pixels each output pixel covers: the first,
+/// and how much of it and of each after it, all in one list.
+struct Coverage {
+    spans: Vec<(u32, u32, u32)>,
+    weights: Vec<f32>,
+}
+
+impl Coverage {
+    /// `count` output pixels from `start`, `step` source pixels each, of
+    /// `limit` source pixels.
+    fn new(start: f32, step: f32, count: u32, limit: u32) -> Self {
+        let mut spans = Vec::with_capacity(count as usize);
+        let mut weights = Vec::with_capacity(count as usize * (step.ceil() as usize + 1));
+        for index in 0..count {
+            let from = (start + index as f32 * step).clamp(0.0, limit as f32);
+            let to = (start + (index + 1) as f32 * step).clamp(from, limit as f32);
+            let first = (from as u32).min(limit - 1);
+            let offset = weights.len() as u32;
+            let mut pixel = first;
+            loop {
+                let covered = (to.min((pixel + 1) as f32) - from.max(pixel as f32)).max(0.0);
+                weights.push(covered);
+                pixel += 1;
+                if pixel >= limit || pixel as f32 >= to {
+                    break;
+                }
+            }
+            // A span that ends where it starts, at the picture's edge, takes
+            // its last pixel whole.
+            let len = weights.len() as u32 - offset;
+            if weights[offset as usize..].iter().all(|weight| *weight == 0.0) {
+                weights[offset as usize] = 1.0;
+            }
+            spans.push((first, offset, len));
+        }
+        Self { spans, weights }
+    }
+
+    fn span(&self, index: u32) -> (u32, &[f32]) {
+        let (first, offset, len) = self.spans[index as usize];
+        (first, &self.weights[offset as usize..(offset + len) as usize])
+    }
 }
 
 /// A display name drawn whole with its style, as on a profile card: the
@@ -635,6 +681,20 @@ mod tests {
             .expect("font system");
         assert!(has_emoji(system.raw(), "1️⃣"));
         assert!(!has_emoji(system.raw(), "1"));
+    }
+
+    #[test]
+    fn a_scale_that_isnt_whole_weights_each_pixel_by_what_it_covers() {
+        // Black, white, white, made two wide: the first output pixel covers
+        // the black whole and half the first white, so a third white, not
+        // half as when each pixel it touched counted whole.
+        let mut source = Vec::new();
+        for value in [0u8, 255, 255] {
+            source.extend_from_slice(&[value, value, value, 255]);
+        }
+        let out = fitted(&source, (3, 1), (2, 1), false);
+        assert_eq!(&out[..4], [85, 85, 85, 255]);
+        assert_eq!(&out[4..], [255, 255, 255, 255]);
     }
 
     #[test]

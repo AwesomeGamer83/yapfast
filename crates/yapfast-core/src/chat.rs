@@ -1634,9 +1634,46 @@ pub struct Topic {
     pub emoji: Vec<CustomEmoji>,
 }
 
-/// The size custom emoji pictures are downloaded at: enough for text's emoji on
-/// a doubled display, and for a message of nothing but emoji.
-pub const EMOJI_PICTURE_SIZE: u32 = 64;
+/// The size custom emoji pictures are downloaded at, as last set by
+/// [`set_display_scale`]: 64 at most displays, which keeps text's emoji and
+/// a message of nothing but emoji sharp on a doubled one.
+static EMOJI_PICTURE_SIZE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(64);
+
+/// A reaction's custom emoji, as Discord draws it.
+const REACTION_EMOJI_SIDE: f32 = 16.0;
+
+/// The size custom emoji pictures are downloaded at.
+pub fn emoji_picture_size() -> u32 {
+    EMOJI_PICTURE_SIZE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The display's pixels to each of the view's (its scale times the zoom):
+/// custom emoji then come at least twice a reaction's pixels, a size
+/// Discord's CDN serves (a power of two), from 64 up to 128, the most a
+/// picture is decoded at.
+pub fn set_display_scale(scale: f32) {
+    EMOJI_PICTURE_SIZE.store(emoji_size_for(scale), std::sync::atomic::Ordering::Relaxed);
+}
+
+fn emoji_size_for(scale: f32) -> u32 {
+    if !scale.is_finite() || scale <= 0.0 {
+        return 64;
+    }
+    let wanted = (2.0 * REACTION_EMOJI_SIDE * scale).ceil() as u32;
+    wanted.next_power_of_two().clamp(64, 128)
+}
+
+#[cfg(test)]
+mod emoji_size_tests {
+    #[test]
+    fn emoji_come_at_twice_a_reactions_pixels() {
+        for (scale, size) in [(1.0, 64), (1.25, 64), (1.5, 64), (2.0, 64), (2.5, 128), (3.0, 128), (8.0, 128)] {
+            assert_eq!(super::emoji_size_for(scale), size, "{scale}");
+            assert!(size as f32 >= (2.0 * 16.0 * scale).min(128.0), "{scale}");
+        }
+        assert_eq!(super::emoji_size_for(f32::NAN), 64);
+    }
+}
 
 /// A server's custom emoji that this account may use where it's writing.
 #[derive(Clone, Debug, PartialEq, Eq)]

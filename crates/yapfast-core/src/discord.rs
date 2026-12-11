@@ -356,7 +356,7 @@ pub fn emoji_picture(id: &str) -> Option<String> {
     return Some(yapfast_discord::ready::custom_emoji(
         id,
         false,
-        crate::chat::EMOJI_PICTURE_SIZE,
+        crate::chat::emoji_picture_size(),
     ));
     #[cfg(not(feature = "discord"))]
     {

@@ -332,7 +332,7 @@ impl Application {
                     picture: yapfast_discord::ready::custom_emoji(
                         &emoji.id,
                         emoji.animated,
-                        chat::EMOJI_PICTURE_SIZE,
+                        chat::emoji_picture_size(),
                     ),
                 })
                 .ok_or("None of your servers has that emoji.");

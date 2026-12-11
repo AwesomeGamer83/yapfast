@@ -6188,7 +6188,7 @@ impl Application {
                                 picture: yapfast_discord::ready::custom_emoji(
                                     &emoji.id,
                                     emoji.animated,
-                                    chat::EMOJI_PICTURE_SIZE,
+                                    chat::emoji_picture_size(),
                                 ),
                             })
                             .collect(),
@@ -6276,7 +6276,7 @@ impl Application {
                     picture: yapfast_discord::ready::custom_emoji(
                         &emoji.id,
                         emoji.animated,
-                        chat::EMOJI_PICTURE_SIZE,
+                        chat::emoji_picture_size(),
                     ),
                 })
                 .collect();

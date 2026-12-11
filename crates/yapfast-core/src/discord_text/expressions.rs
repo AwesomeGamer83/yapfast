@@ -336,7 +336,7 @@ fn server_sound(sound: GuildSoundboardSound) -> ServerSound {
     let emoji_picture = sound
         .emoji_id
         .as_deref()
-        .map(|id| yapfast_discord::ready::custom_emoji(id, false, crate::chat::EMOJI_PICTURE_SIZE));
+        .map(|id| yapfast_discord::ready::custom_emoji(id, false, crate::chat::emoji_picture_size()));
     ServerSound {
         emoji_picture,
         id: sound.id,
@@ -405,7 +405,7 @@ fn sound_mime(data: &[u8], path: &Path) -> Option<&'static str> {
 
 fn server_emoji(emoji: GuildEmoji) -> ServerEmoji {
     let picture =
-        yapfast_discord::ready::custom_emoji(&emoji.id, false, crate::chat::EMOJI_PICTURE_SIZE);
+        yapfast_discord::ready::custom_emoji(&emoji.id, false, crate::chat::emoji_picture_size());
     ServerEmoji {
         picture,
         id: emoji.id,

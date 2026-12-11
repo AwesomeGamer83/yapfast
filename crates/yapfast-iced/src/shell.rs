@@ -1068,7 +1068,10 @@ impl App {
     pub fn scale_factor(&self, _: window::Id) -> f32 {
         // iced hands a touchpad's moves on in the window's pixels; asked
         // for as each view is laid out, so this follows both scales.
-        crate::widgets::set_pixel_scale(self.device_scale());
+        let scale = self.device_scale();
+        crate::widgets::set_pixel_scale(scale);
+        // Custom emoji then come from Discord at twice a reaction's pixels.
+        yapfast_core::chat::set_display_scale(scale);
         self.window_factor()
     }
 

@@ -554,7 +554,7 @@ pub(super) fn custom_emoji(message: &Message) -> Vec<CustomEmoji> {
                 picture: yapfast_discord::ready::custom_emoji(
                     id,
                     animated,
-                    crate::chat::EMOJI_PICTURE_SIZE,
+                    crate::chat::emoji_picture_size(),
                 ),
             });
         }
@@ -591,7 +591,7 @@ fn emoji_in(content: &str) -> Vec<CustomEmoji> {
             picture: yapfast_discord::ready::custom_emoji(
                 &emoji.id,
                 emoji.animated,
-                crate::chat::EMOJI_PICTURE_SIZE,
+                crate::chat::emoji_picture_size(),
             ),
             id: emoji.id,
             animated: emoji.animated,

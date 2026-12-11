@@ -485,7 +485,10 @@ Yapfast is back, rather than showing an error.
   thumbnail; Yapfast uploads it as `SPOILER_` and its name, as Discord's client
   does. Matrix has no spoiler for a file, so its rooms don't offer the eye.
 - Custom emoji show as pictures: in messages, as reactions and in the emoji
-  picker, which lists them by server after the frequently used ones, the open
+  picker. Discord's CDN sends each at least twice a 16 px reaction's pixels
+  at the display's scale (`?size=64`, or 128 past 200%), and the window
+  scales it to its own pixels once, weighting each source pixel by how much
+  of it an output pixel covers. The picker lists them by server after the frequently used ones, the open
   server's first. In a message each is a run of its own in the text
   (`markdown::with_emoji`), which keeps the picture's room on the line, so
   the text wraps and selects round it, and the picture is drawn there; a copy
