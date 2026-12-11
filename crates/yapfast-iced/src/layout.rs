@@ -178,6 +178,8 @@ pub struct Layout {
     /// around it across and down (0.5 centred), so it stays in the window
     /// whatever its size; none for the centre.
     pub incoming_at: Option<(f32, f32)>,
+    /// Plugins' options, by plugin and option (see `plugin_options`).
+    pub plugin_settings: crate::plugin_options::Saved,
     /// How wide the expression picker's edge was dragged.
     #[serde(alias = "gif_picker_width")]
     pub picker_width: Option<f32>,

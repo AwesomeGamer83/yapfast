@@ -3105,3 +3105,23 @@ fn the_plugins_card_lists_gravecords_plugins_and_keeps_their_switches() {
     let _ = app.update(crate::app::settings(Event::Search("clearurls".into())));
     assert!(shows(&app, "ClearURLs"), "found by the search");
 }
+
+/// A plugin with options shows them under its switch once opened, drawn
+/// from its schema, and a change is kept and applied.
+#[test]
+fn a_plugins_options_open_under_it_and_apply_as_they_change() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let (mut app, _folder) = preview();
+    open(&mut app, Section::Plugins);
+    assert!(!shows(&app, "Ignore muted servers"), "closed at first");
+    let _ = app.update(crate::app::settings(Event::PluginOpen("MessageLoggerEnhanced")));
+    for name in ["Ignore muted servers", "Ignore yourself", "Edits kept per message"] {
+        assert!(shows(&app, name), "{name}");
+    }
+    interact(&mut app, |ui| {
+        ui.click("Ignore bots").expect("its row");
+    });
+    assert!(crate::plugin_options::on(&app.layout, "MessageLoggerEnhanced", "ignoreBots"));
+    assert!(yapfast_core::yapfast_discord::message_log::IGNORE_BOTS.load(Relaxed));
+    yapfast_core::yapfast_discord::message_log::IGNORE_BOTS.store(false, Relaxed);
+}

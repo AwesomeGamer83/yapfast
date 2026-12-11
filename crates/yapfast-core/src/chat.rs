@@ -3701,9 +3701,9 @@ pub enum DiscordCommand {
     /// List what a `.zip` attachment of `size` bytes holds (Gravecord's
     /// ZipPreview); [`Event::ZipListed`] follows.
     ZipEntries { url: String, size: u64 },
-    /// Translate a message's text, by its item, to English (Gravecord's
-    /// Translate); [`Event::Translated`] follows.
-    Translate { item: String, text: String },
+    /// Translate a message's text, by its item, to a language by Google's
+    /// code (Gravecord's Translate); [`Event::Translated`] follows.
+    Translate { item: String, text: String, to: String },
     /// Make an invite to a Discord server's channel, by its room id, that
     /// lasts `max_age` seconds, 0 for good, and works `max_uses` times, 0
     /// for any number; [`Event::InviteMade`] follows.

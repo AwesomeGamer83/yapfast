@@ -751,9 +751,11 @@ impl OpenChannel {
                     let earlier = known.content.clone();
                     let edits = &mut self.logged.entry(message.order()).or_default().earlier;
                     edits.push(earlier);
-                    if edits.len() > yapfast_discord::message_log::MOST_EDITS {
-                        edits.remove(0);
-                    }
+                    let most = yapfast_discord::message_log::MOST_EDITS
+                        .load(std::sync::atomic::Ordering::Relaxed)
+                        .max(1);
+                    let excess = edits.len().saturating_sub(most);
+                    edits.drain(..excess);
                 }
                 false
             }
@@ -1738,7 +1740,7 @@ impl OpenChannel {
             // A message MessageLoggerEnhanced kept goes as Discord's client
             // would have it where the plugin ignores the channel.
             if self.logged.get(order).is_some_and(|logged| logged.deleted)
-                && server.as_ref().is_some_and(|server| server.muted_at(&self.channel))
+                && !logs_here(server.as_deref(), &self.channel, message, me.as_str())
             {
                 continue;
             }
@@ -1868,7 +1870,7 @@ impl OpenChannel {
         let logged = self
             .logged
             .get(&message.order())
-            .filter(|_| !server.is_some_and(|server| server.muted_at(&self.channel)));
+            .filter(|_| logs_here(server, &self.channel, message, me));
         let own = message.author_id == me;
         let author = name(&message.author_id, &message.author);
         let marks = server.map(|server| &*server.marks);
@@ -2380,4 +2382,20 @@ fn change(messages: &mut BTreeMap<u64, Message>, channel: &str, event: &Live) ->
 pub(super) struct Logged {
     pub(super) deleted: bool,
     pub(super) earlier: Vec<String>,
+}
+
+/// Whether MessageLoggerEnhanced shows what it kept of `message` in
+/// `channel`, as its options say: not in a muted server or channel, not
+/// this account's own or a bot's, when they're ignored.
+fn logs_here(server: Option<&MarkedServer>, channel: &str, message: &Message, me: &str) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    use yapfast_discord::message_log::{
+        IGNORE_BOTS, IGNORE_MUTED_CHANNELS, IGNORE_MUTED_GUILDS, IGNORE_SELF,
+    };
+    let muted_server = server.is_some_and(|server| server.marks.muted);
+    let muted_channel = server.is_some_and(|server| server.channel_muted(channel));
+    !(IGNORE_MUTED_GUILDS.load(Relaxed) && muted_server
+        || IGNORE_MUTED_CHANNELS.load(Relaxed) && muted_channel
+        || IGNORE_SELF.load(Relaxed) && message.author_id == me
+        || IGNORE_BOTS.load(Relaxed) && message.bot)
 }

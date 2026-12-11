@@ -132,6 +132,28 @@ pub fn settings(storage: &Value, layout: &Value) -> Vec<(&'static str, Value)> {
             keys.push((key, json!(true)));
         }
     }
+    // Their options, where Gravecord has a value that suits Yapfast's.
+    let mut options = serde_json::Map::new();
+    for spec in crate::plugin_options::PLUGINS {
+        let Some(settings) = plugin(spec.name).and_then(Value::as_object) else {
+            continue;
+        };
+        let kept: serde_json::Map<String, Value> = spec
+            .options
+            .iter()
+            .filter_map(|opt| {
+                let value = settings.get(opt.key)?;
+                crate::plugin_options::fits(spec.name, opt.key, value)
+                    .then(|| (opt.key.to_owned(), value.clone()))
+            })
+            .collect();
+        if !kept.is_empty() {
+            options.insert(spec.name.to_owned(), Value::Object(kept));
+        }
+    }
+    if !options.is_empty() {
+        keys.push(("plugin_settings", Value::Object(options)));
+    }
     // Plugins of several settings, by the one Yapfast has.
     for (name, setting, key) in [
         ("Declutter", "removeButtonTooltips", "plugin_no_button_tooltips"),
@@ -253,6 +275,9 @@ mod tests {
             "plugins": {"plugins": {
                 "NotificationVolume": {"enabled": true, "settings": {"notificationVolume": 55}},
                 "JumpToTop": {"enabled": true, "settings": {}},
+                "MessageLoggerEnhanced": {"enabled": true, "settings": {
+                    "ignoreMutedGuilds": true, "permanentlyRemoveLogByDefault": true}},
+                "Translate": {"enabled": true, "settings": {"receivedOutput": "de", "service": "google"}},
                 "ClearURLs": {"enabled": false},
             }},
         });
@@ -269,6 +294,14 @@ mod tests {
         assert_eq!(key(&keys, "sound_volume"), Some(&json!(55)));
         assert_eq!(key(&keys, "plugin_jump_to_top"), Some(&json!(true)));
         assert_eq!(key(&keys, "plugin_clear_urls"), None, "off in Gravecord");
+        assert_eq!(
+            key(&keys, "plugin_settings"),
+            Some(&json!({
+                "MessageLoggerEnhanced": {"ignoreMutedGuilds": true},
+                "Translate": {"receivedOutput": "de"},
+            })),
+            "only the options Yapfast has, of their kind"
+        );
         // The rest of the modules stay; the microphone is processed again.
         assert_eq!(
             key(&keys, "voice_modules"),

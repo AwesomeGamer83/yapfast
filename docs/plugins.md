@@ -31,3 +31,21 @@ Gravecord's `storage.json`.
 | CancelFriendRequest | Yapfast's own Cancel friend request. |
 | ReadAllNotificationsButton | Yapfast's Mark All as Read in the inbox. |
 | WhosWatching | Yapfast's stream viewers in calls. |
+
+## Options
+
+Plugins with options get an Options row under their switch on the Plugins
+tab. Each plugin declares its options once in
+`crates/yapfast-iced/src/plugin_options.rs` (a toggle, a slider, a text
+field or a list, with its default), and the tab draws them from that table.
+Values are kept in `layout.json` under `plugin_settings`, by plugin and by
+Gravecord's own option key, so Gravecord's saved values come over on import
+when they're of the right kind. A change applies at once.
+
+| Plugin | Options |
+| --- | --- |
+| MessageLoggerEnhanced | Ignore muted servers; ignore muted categories and channels (one switch: Yapfast's marks don't tell a channel's own mute from its category's); ignore yourself; ignore bots; edits kept per message (1 to 50). |
+| Translate | The language to translate to (`receivedOutput`). |
+| OpenInApp | Which apps' links open in their app: Spotify, Steam, Epic Games, Tidal, Apple Music, VRChat, Telegram. |
+| BetterMutualServers | Show join date; show roles. |
+| ClipUpload | A title for every clip; empty uses the file's name. |

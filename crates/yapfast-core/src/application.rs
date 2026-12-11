@@ -2930,9 +2930,10 @@ pub enum Action {
     StripTracking(bool),
     /// Clean sent links with the ClearURLs rules too (`clear_urls`).
     ClearUrls(bool),
-    /// Translate a Discord message, by its item, to English, or, with its
-    /// translation showing, take that away (Gravecord's Translate).
-    Translate(String),
+    /// Translate a Discord message, by its item, to a language by Google's
+    /// code, or, with its translation showing, take that away (Gravecord's
+    /// Translate).
+    Translate(String, String),
     /// Open a `.zip` attachment's listing, by its address and size, or
     /// close it (Gravecord's ZipPreview).
     ToggleZip { url: String, size: u64 },
@@ -5094,7 +5095,7 @@ impl Application {
                 self.state.strip_tracking = strip;
                 vec![]
             }
-            Action::Translate(item) => return self.translate(item),
+            Action::Translate(item, to) => return self.translate(item, to),
             Action::ToggleZip { url, size } => {
                 let listings = Arc::make_mut(&mut self.state.zip_listings);
                 if listings.remove(&url).is_some() || self.state.preview {
@@ -6510,7 +6511,7 @@ fn yapfast_discord_language(code: &str) -> String {
 impl Application {
     /// [`Action::Translate`]: asks for a Discord message's translation, or
     /// takes the one showing away.
-    fn translate(&mut self, item: String) -> Vec<Effect> {
+    fn translate(&mut self, item: String, to: String) -> Vec<Effect> {
         if Arc::make_mut(&mut self.state.translations).remove(&item).is_some() {
             return vec![];
         }
@@ -6522,6 +6523,6 @@ impl Application {
         }
         let text = message.body.clone();
         Arc::make_mut(&mut self.state.translations).insert(item.clone(), Translation::Asked);
-        vec![Effect::Backend(Command::Discord(DiscordCommand::Translate { item, text }))]
+        vec![Effect::Backend(Command::Discord(DiscordCommand::Translate { item, text, to }))]
     }
 }

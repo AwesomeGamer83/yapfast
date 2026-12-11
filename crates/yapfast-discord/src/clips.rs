@@ -7,13 +7,27 @@
 use std::{
     io::{Read, Seek, SeekFrom},
     path::Path,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use serde_json::{Map, Value, json};
 
 /// The ClipUpload plugin's switch.
 pub static AS_CLIPS: AtomicBool = AtomicBool::new(false);
+
+/// The title every clip goes up with, empty for the file's name.
+static TITLE: RwLock<String> = RwLock::new(String::new());
+
+/// Sets the title clips go up with (ClipUpload's option).
+pub fn set_title(title: &str) {
+    let mut kept = TITLE.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if *kept != title {
+        title.clone_into(&mut kept);
+    }
+}
 
 /// The largest clip, as Equicord's `MAX_CLIP_SIZE`: 500 MB.
 pub const MOST_CLIP: u64 = 500 * 1024 * 1024;
@@ -79,7 +93,9 @@ pub fn has_metadata(path: &Path, size: u64) -> std::io::Result<bool> {
 /// The clip's fields, as the reservation and the message both carry them:
 /// its title, the file's name without its extension, and when it was made.
 pub fn fields(name: &str, created_ms: i64) -> Map<String, Value> {
+    let set = TITLE.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     let title = match name.rfind('.') {
+        _ if !set.trim().is_empty() => set.trim(),
         Some(at) if at > 0 => &name[..at],
         _ => name,
     };

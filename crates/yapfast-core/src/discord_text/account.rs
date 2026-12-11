@@ -1401,12 +1401,12 @@ pub(super) fn command(
         }
         return None;
     }
-    if let Command::Discord(DiscordCommand::Translate { item, text }) = command {
+    if let Command::Discord(DiscordCommand::Translate { item, text, to }) = command {
         match discord {
             Ok(discord) => {
                 let (discord, events) = (discord.clone(), events.clone());
                 tokio::spawn(async move {
-                    let result = discord.translate(&text, "en").await.map_err(|error| {
+                    let result = discord.translate(&text, &to).await.map_err(|error| {
                         tracing::warn!(error = format!("{error:#}"), "could not translate");
                         "Translation failed due to an error.".to_owned()
                     });

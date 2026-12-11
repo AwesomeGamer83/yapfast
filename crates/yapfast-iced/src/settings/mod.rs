@@ -266,6 +266,8 @@ pub enum Drop {
     ProfileServer,
     /// A keybind's action, by its row.
     Keybind(usize),
+    /// A plugin's option, by plugin and option.
+    PluginOption(&'static str, &'static str),
 }
 
 /// Settings while open.
@@ -274,6 +276,8 @@ pub struct Settings {
     pub section: Option<Section>,
     pub query: String,
     pub open: Option<Drop>,
+    /// The plugin whose options show on the Plugins tab.
+    pub plugin_open: Option<&'static str>,
     /// The setting whose longer explanation shows, the one a search led
     /// to, which its row shows until another page does, and the folded
     /// cards that are open.
@@ -350,6 +354,8 @@ impl Settings {
 #[derive(Clone, Debug)]
 pub enum Event {
     Open(Section),
+    /// A plugin's options shown, or hidden again.
+    PluginOpen(&'static str),
     /// Opens them on the section last shown, as the account card's cog
     /// does.
     Reopen,
@@ -576,6 +582,10 @@ impl Settings {
                         iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: offset },
                     );
                 }
+            }
+            Event::PluginOpen(plugin) => {
+                self.plugin_open = (self.plugin_open != Some(plugin)).then_some(plugin);
+                self.open = None;
             }
             Event::Drop(drop) => {
                 self.open = (self.open != Some(drop)).then_some(drop);

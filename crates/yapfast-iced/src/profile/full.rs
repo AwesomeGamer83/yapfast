@@ -311,10 +311,11 @@ pub(super) fn tab_page<'a>(
                 // two highest roles after the nickname.
                 let detail = if ctx.layout.plugin_better_mutual_servers {
                     let mut parts: Vec<String> = server.nick.iter().cloned().collect();
-                    if let Some(joined) = &server.joined {
+                    let options = |key| crate::plugin_options::on(ctx.layout, "BetterMutualServers", key);
+                    if let Some(joined) = server.joined.as_ref().filter(|_| options("showJoined")) {
                         parts.push(format!("Joined {joined}"));
                     }
-                    if !server.roles.is_empty() {
+                    if !server.roles.is_empty() && options("showRoles") {
                         let mut roles: Vec<&str> =
                             server.roles.iter().map(|role| role.name.as_str()).collect();
                         let more = format!("+{}", server.more_roles);

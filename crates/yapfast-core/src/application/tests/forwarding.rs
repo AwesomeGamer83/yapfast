@@ -331,10 +331,10 @@ fn translate_asks_once_keeps_the_answer_and_hides_it_again() {
     use crate::application::Translation;
     let mut app = connected();
     app.state.messages = Arc::new(timeline(vec![message("d:5", false)]));
-    let effects = app.dispatch(Action::Translate("d:5".into()));
+    let effects = app.dispatch(Action::Translate("d:5".into(), "en".into()));
     assert!(matches!(
         effects.as_slice(),
-        [Effect::Backend(Command::Discord(DiscordCommand::Translate { item, text }))]
+        [Effect::Backend(Command::Discord(DiscordCommand::Translate { item, text, .. }))]
             if item == "d:5" && text == "Body of d:5"
     ));
     assert_eq!(app.state.translations.get("d:5"), Some(&Translation::Asked));
@@ -346,7 +346,7 @@ fn translate_asks_once_keeps_the_answer_and_hides_it_again() {
         app.state.translations.get("d:5"),
         Some(&Translation::Done { from: "French".into(), text: "Hello".into() })
     );
-    assert!(app.dispatch(Action::Translate("d:5".into())).is_empty());
+    assert!(app.dispatch(Action::Translate("d:5".into(), "en".into())).is_empty());
     assert!(app.state.translations.is_empty(), "asked again, it's hidden");
     app.apply(Event::Translated {
         item: "d:5".into(),

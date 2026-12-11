@@ -150,11 +150,10 @@ impl MarkedServer {
         }
     }
 
-    /// Whether the server, or a channel or thread in it by id, directly or
-    /// through its category, is muted.
-    pub fn muted_at(&self, channel: &str) -> bool {
-        self.marks.muted
-            || self
+    /// Whether a channel or thread in it, by id, is muted, directly or
+    /// through its category.
+    pub fn channel_muted(&self, channel: &str) -> bool {
+        self
                 .server
                 .text_channels
                 .iter()

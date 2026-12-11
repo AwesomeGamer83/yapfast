@@ -82,6 +82,8 @@ pub enum Pref {
     NoButtonTooltips(bool),
     HideActiveNow(bool),
     SearchFix(bool),
+    /// A plugin's option, by plugin and option, set to a value.
+    PluginOption(&'static str, &'static str, serde_json::Value),
     BetterMutualServers(bool),
     Translate(bool),
     ZipPreview(bool),
@@ -387,6 +389,9 @@ impl Settings {
             Pref::BetterMutualServers(on) => {
                 cx.layout.plugin_better_mutual_servers = on;
                 cx.keep("plugin_better_mutual_servers", on);
+            }
+            Pref::PluginOption(plugin, key, value) => {
+                crate::plugin_options::set(cx.layout, cx.client.root(), plugin, key, value);
             }
             Pref::SearchFix(on) => {
                 cx.layout.plugin_search_fix = on;

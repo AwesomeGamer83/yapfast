@@ -75,6 +75,7 @@ use yapfast_iced_kit::frames;
 mod friends;
 mod graphics;
 mod gravecord;
+mod plugin_options;
 mod header;
 use yapfast_iced_kit::icons;
 mod image_viewer;
@@ -273,6 +274,7 @@ pub fn run(
         yapfast_iced_kit::controls::NO_TOOLTIPS.store(saved.plugin_no_button_tooltips, Relaxed);
         yapfast_core::yapfast_discord::search::FIX_PAST_LIMIT.store(saved.plugin_search_fix, Relaxed);
         yapfast_core::yapfast_discord::clips::AS_CLIPS.store(saved.plugin_clip_upload, Relaxed);
+        crate::plugin_options::apply(&saved);
         yapfast_core::yapfast_discord::message_log::KEEP.store(saved.plugin_message_logger, Relaxed);
     }
     // The network settings before the client connects anywhere.

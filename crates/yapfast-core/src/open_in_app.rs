@@ -6,7 +6,10 @@
 //! Short links (`spotify.link`, `s.team`) open in the browser as they are:
 //! following their redirects would cost a request on every click.
 
-use std::sync::OnceLock;
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicU8, Ordering},
+};
 
 use regex::Regex;
 
@@ -19,6 +22,13 @@ const RULES: [&str; 7] = [
     r"^https://vrchat\.com/home/(user|avatar|world|group)/(.+)$",
     r"^https://t\.me/([a-zA-Z0-9_]+)$",
 ];
+
+/// Each rule's app, by the plugin option that turns it on, in [`RULES`]'
+/// order.
+pub const APPS: [&str; 7] = ["spotify", "steam", "epic", "tidal", "itunes", "vrchat", "telegram"];
+
+/// Which of [`APPS`] open in their app, a bit each; all to start.
+pub static ENABLED: AtomicU8 = AtomicU8::new(0x7F);
 
 /// The address `link` opens in its app, or `None` for the browser.
 pub fn app_link(link: &str) -> Option<String> {
@@ -48,7 +58,11 @@ pub fn app_link(link: &str) -> Option<String> {
             .map(|rule| Regex::new(rule).expect("an OpenInApp pattern compiles"))
             .collect()
     });
+    let enabled = ENABLED.load(Ordering::Relaxed);
     all.iter().enumerate().find_map(|(index, pattern)| {
+        if enabled & (1 << index) == 0 {
+            return None;
+        }
         let found = pattern.captures(link)?;
         let group = |n: usize| found.get(n).map_or("", |m| m.as_str());
         Some(match index {

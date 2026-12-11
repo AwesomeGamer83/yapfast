@@ -1159,7 +1159,8 @@ pub fn act(
             Task::batch([iced::clipboard::write(body), focus])
         }
         MenuAct::Translate => {
-            app.client.dispatch(Action::Translate(item));
+            let to = crate::plugin_options::words(&app.layout, "Translate", "receivedOutput");
+            app.client.dispatch(Action::Translate(item, to.to_owned()));
             Task::batch([app.sync(), focus])
         }
         MenuAct::CopySelection => match crate::timeline::selection::copied_selection(app) {
