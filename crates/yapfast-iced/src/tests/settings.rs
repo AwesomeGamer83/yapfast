@@ -3093,7 +3093,7 @@ fn themes_settings_are_found_and_reset_like_the_others() {
 #[test]
 fn the_plugins_card_lists_gravecords_plugins_and_keeps_their_switches() {
     let (mut app, _folder) = preview();
-    open(&mut app, Section::Messages);
+    open(&mut app, Section::Plugins);
     for name in ["Plugins", "Jump to Top", "ClearURLs", "No typing animation", "Open in app", "Color sighted", "Search past 5000", "No button tooltips", "Hide Active Now", "Translate", "ZIP preview", "Send videos as clips", "Keep deleted messages", "Better mutual servers"] {
         assert!(shows(&app, name), "{name}");
     }

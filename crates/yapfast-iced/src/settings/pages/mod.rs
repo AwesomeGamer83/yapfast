@@ -35,6 +35,7 @@ pub use games::{block_game, open_detected_games_menu};
 mod language_time;
 mod messages;
 mod notifications;
+mod plugins;
 pub(super) mod profiles;
 pub(super) mod sounds;
 mod window;

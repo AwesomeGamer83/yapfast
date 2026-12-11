@@ -120,10 +120,8 @@ impl Card {
             Card::Sounds | Card::Soundboard => Section::Sounds,
             Card::MessageDisplay
             | Card::MessageSending
-            | Card::MessageShortcuts
-            | Card::Plugins => {
-                Section::Messages
-            }
+            | Card::MessageShortcuts => Section::Messages,
+            Card::Plugins => Section::Plugins,
             Card::Notifications => Section::Notifications,
             Card::Language | Card::DateTime => Section::LanguageTime,
             Card::Reading | Card::Density | Card::Motion | Card::Animations => {
