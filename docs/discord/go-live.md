@@ -302,7 +302,13 @@ audio changes only when it's chosen.
 By default a shared screen carries the sound every other application plays, as Discord's
 client and Vesktop share it; Yapfast's own sound stays out, so viewers never hear
 the call echoed back (`stream_audio`, with `audio_io::others` hearing the
-applications). On Windows that means Yapfast's own process tree: another
+applications). The media Yapfast plays is shared all the same: a voice
+message's sound and a video's, written as they reach the speakers to
+`media_ring`, a memory-mapped file of one ring per playing process that the
+UI creates and names to each worker in `YAPFAST_MEDIA_RING`. The sharing
+worker reads what's new as it mixes each frame; writers only check a flag
+while nothing shares, and leave silence out. Sharing one application's sound
+leaves media out. On Windows that means Yapfast's own process tree: another
 Discord client's call is shared, since only its own processes can be left out
 there. On Linux, PulseAudio or PipeWire's
 PulseAudio server monitors each application's playback stream on its own

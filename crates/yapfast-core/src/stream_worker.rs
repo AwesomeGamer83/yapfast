@@ -1930,6 +1930,9 @@ impl Worker {
         if crate::picture::wakes_for_frames() {
             command.env(FRAME_LINES, "1");
         }
+        if let Some(media) = crate::media_ring::path() {
+            command.env(crate::media_ring::VARIABLE, media);
+        }
         let mut child = command
             .spawn()
             .context("could not start the stream worker")?;

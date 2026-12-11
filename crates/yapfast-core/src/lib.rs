@@ -59,6 +59,8 @@ pub mod clear_urls;
 pub mod open_in_app;
 pub mod logging;
 #[cfg(feature = "discord")]
+mod media_ring;
+#[cfg(feature = "discord")]
 mod lottie;
 #[cfg(feature = "matrix")]
 mod matrix_chat;

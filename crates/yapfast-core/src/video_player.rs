@@ -859,6 +859,7 @@ fn play_sound(mut output: Output<f32>, shared: &Shared) {
             );
             return;
         }
+        crate::media_ring::send_float(crate::media_ring::Slot::Video, &chunk);
     }
 }
 

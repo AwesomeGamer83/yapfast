@@ -5,6 +5,8 @@
 //! a stream would echo back. Windows can leave out only what Yapfast's own
 //! processes play, so another Discord client's call reaches viewers there.
 //! [`crate::audio_io::others`] hears the applications.
+//! Media Yapfast plays, a video's or a voice message's sound, is mixed back
+//! in from [`crate::media_ring`].
 //! Watching: the streamer's Opus, decoded and played ([`Player`]).
 
 use std::{
@@ -100,6 +102,11 @@ impl Input {
         }
     }
 }
+
+/// The first of the sources media Yapfast plays is mixed in as, one for each
+/// of [`crate::media_ring`]'s rings, counting down: far from the system's
+/// numbers.
+const MEDIA_SOURCE: u32 = u32::MAX;
 
 /// Each monitored application's sound, by the system's number for it.
 type Inputs = Arc<Mutex<HashMap<u32, Input>>>;
@@ -203,6 +210,12 @@ impl Capture {
         let inputs = Inputs::default();
         let stop = Arc::new(AtomicBool::new(false));
         let mut encoder = opus::Encoder::new(2, opus::Application::Audio, BITRATE)?;
+        // Every application's sound leaves Yapfast's own out, and with it the
+        // videos and voice messages it plays; those come back through the
+        // media ring. One application's sound has no room for them.
+        let mut media = matches!(audio, crate::voice::StreamAudio::All)
+            .then(crate::media_ring::Listener::start)
+            .flatten();
         let capture = listen(inputs.clone(), stop.clone(), audio)?;
         let stopping = stop.clone();
         let mut capture = Self {
@@ -223,12 +236,19 @@ impl Capture {
                     if let Some(wait) = due.checked_duration_since(Instant::now()) {
                         std::thread::sleep(wait);
                     }
-                    let heard = mix(
-                        &mut inputs
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner()),
-                        &mut frame,
-                    );
+                    let mut inputs = inputs
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    if let Some(media) = media.as_mut() {
+                        media.take(|ring, samples| {
+                            inputs
+                                .entry(MEDIA_SOURCE - ring as u32)
+                                .or_default()
+                                .push(samples);
+                        });
+                    }
+                    let heard = mix(&mut inputs, &mut frame);
+                    drop(inputs);
                     if heard {
                         match encoder.encode_float(&frame, &mut opus) {
                             Ok(size) => sound.send(Sound {
