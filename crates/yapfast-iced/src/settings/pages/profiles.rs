@@ -6,7 +6,7 @@
 //! that asks to save, and what leaving it with changes does.
 
 use iced::{
-    Alignment, Element, Length, Task,
+    Alignment, Element, Task,
     widget::{column, container, row},
 };
 use yapfast_core::application::{Action, AppState};
@@ -19,6 +19,10 @@ use crate::{
     fonts::SEMIBOLD,
     form,
 };
+
+/// The form's widest, as Discord's Profiles page has it: wider, its
+/// fields, the banner colour's row and About Me stretch across the page.
+const FORM_WIDTH: f32 = 440.0;
 
 /// The page's two tabs, as Discord names them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -167,10 +171,16 @@ impl<'a> Page<'a> {
             (Some(form_), Some(preview)) => {
                 let preview =
                     column![form::heading(theme, "PREVIEW"), preview].spacing(form::TIGHT);
+                // The page's width, less its sides.
+                let page = self.cx.look.window.width
+                    - 2.0 * super::super::MARGIN
+                    - super::super::NAV
+                    - 2.0 * form::PAGE_SIDE;
                 if self.room_for_preview() {
+                    let room = page - 32.0 - crate::profile::WIDTH;
                     parts.push(
                         row![
-                            container(form_).width(Length::Fill),
+                            container(form_).width(room.clamp(300.0, FORM_WIDTH)),
                             container(preview).width(crate::profile::WIDTH)
                         ]
                         .spacing(32)
@@ -178,7 +188,7 @@ impl<'a> Page<'a> {
                     );
                 } else {
                     parts.push(preview.into());
-                    parts.push(form_);
+                    parts.push(container(form_).width(page.clamp(0.0, FORM_WIDTH)).into());
                 }
             }
             _ if tab == Tab::Servers && editor(state).is_none() => {

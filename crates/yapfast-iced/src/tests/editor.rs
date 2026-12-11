@@ -553,3 +553,29 @@ fn escape_on_profiles_closes_a_theme_colours_pad_before_settings() {
     escape(&mut app);
     assert!(app.win.settings.get().is_none(), "then closes Settings");
 }
+
+
+/// In a wide window the Profiles form stays as wide as Discord's, its
+/// fields and buttons not stretched across the page.
+#[test]
+fn the_profiles_form_keeps_its_width_in_a_wide_window() {
+    let (mut app, _folder) = preview();
+    app.shell.frame = iced::Size::new(2400.0, 1000.0);
+    crate::window_bar::fit_window(&mut app);
+    let _ = app.open_settings(crate::settings::Section::Profiles);
+    change(&mut app, |state| {
+        state.discord_user = Some("42".into());
+        let fallback = Profile { id: "42".into(), name: "Alice".into(), handle: "alice".into(), ..Default::default() };
+        state.profile_editor = Some(ProfileEditor {
+            profile: Some(OwnProfile { name: "Alice".into(), fallback, ..Default::default() }),
+            name: "Alice".into(),
+            page: true,
+            ..Default::default()
+        });
+    });
+    let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), app.shell.frame, app.view());
+    let name = ui.find("DISPLAY NAME").expect("the form").visible_bounds().unwrap();
+    let preview = ui.find("PREVIEW").expect("the preview").visible_bounds().unwrap();
+    // The preview follows the form's 440 px and the gap, not the page's edge.
+    assert!(preview.x - name.x <= 440.0 + 32.0 + 1.0, "{name:?} {preview:?}");
+}

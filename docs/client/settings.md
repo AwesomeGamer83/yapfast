@@ -107,7 +107,9 @@ place leads to the page and no further.
 - Profiles (`pages/profiles.rs`, the form in `profile/editor/page.rs`), as
   Discord's page: a Main Profile tab and a Per-server Profiles tab with a
   dropdown of the account's servers, each field under its heading with the
-  card it makes beside it as a preview, and the bar that asks to save over its foot
+  card it makes beside it as a preview, and the bar that asks to save over its foot.
+  The form is at most 440 px wide, as Discord's, so its fields, the
+  banner colour's row and About Me don't stretch across a wide page
   (it shakes, and the page stays, when a tab, a server, another section, Close
   or Escape would lose what's written). It opens the core's profile editor
   in its page form (`ProfileEditor::page`), which a server's Edit server

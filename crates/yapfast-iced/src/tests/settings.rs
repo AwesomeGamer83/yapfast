@@ -3140,3 +3140,4 @@ fn settings_fade_in_without_growing() {
     assert_eq!(style.unscaled().open, Transition::Fade);
     assert!((style.unscaled().scale(0.3) - 1.0).abs() < f32::EPSILON, "no scale");
 }
+
