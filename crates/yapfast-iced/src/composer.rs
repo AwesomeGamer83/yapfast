@@ -1379,11 +1379,9 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
         let playing = playback.is_some_and(|playback| playback.playing);
         let at = playback.map_or(0, |playback| playback.position_ms);
         let clock = crate::playback::voice_time(if at > 0 { at } else { rec.duration_ms });
-        let played = if rec.duration_ms == 0 {
-            0
-        } else {
-            (rec.levels.len() as u64 * at / rec.duration_ms) as usize
-        };
+        let played = (rec.levels.len() as u64 * at)
+            .checked_div(rec.duration_ms)
+            .unwrap_or(0) as usize;
         let mut bars = row![].spacing(2).align_y(Alignment::Center);
         for (index, &level) in rec.levels.iter().enumerate() {
             let h = 4.0 + (f32::from(level) / 255.0) * 18.0;

@@ -73,7 +73,7 @@ impl Application {
 
     /// Stops recording, keeping it to play back before it's sent or thrown
     /// away; [`chat::Event::VoiceRecordingStopped`] shows it stopped.
-    pub(super) fn stop_voice_recording(&mut self) -> Vec<Effect> {
+    pub(super) fn stop_voice_recording(&self) -> Vec<Effect> {
         let Some(recording) = self
             .state
             .voice_recording
