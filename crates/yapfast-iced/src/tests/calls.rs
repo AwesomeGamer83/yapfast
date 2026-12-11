@@ -2206,3 +2206,74 @@ fn the_dm_call_panels_grip_stays_under_the_pointer() {
         assert_eq!(grip(&app), Some(top + 30.0), "and stays where it was let go");
     }
 }
+
+/// What presses across the strip at the window's foot, where the call's
+/// controls are, send.
+fn controls_presses(app: &App) -> Vec<crate::app::Message> {
+    let frame = app.shell.frame;
+    let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), frame, app.view());
+    let mut all = Vec::new();
+    let mut y = frame.height - 70.0;
+    while y < frame.height - 10.0 {
+        let mut x = 4.0;
+        while x < frame.width {
+            ui.point_at(Point::new(x, y));
+            ui.simulate([
+                iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)),
+                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left)),
+            ]);
+            x += 8.0;
+        }
+        y += 8.0;
+    }
+    all.extend(ui.into_messages());
+    all
+}
+
+/// Watching someone's stream, the call's controls stop watching it
+/// without leaving the call, by a button apart from leaving's.
+#[test]
+fn the_calls_controls_stop_watching_a_stream_without_leaving() {
+    let (mut app, _folder, _) = in_call();
+    let stops = |messages: &[crate::app::Message]| {
+        messages
+            .iter()
+            .filter_map(|message| match message {
+                crate::app::Message::Call(Event::StopWatching(user)) => Some(user.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(stops(&controls_presses(&app)).is_empty(), "nothing to stop");
+    let streamer = "sam".to_owned();
+    super::change(&mut app, |state| {
+        state.voice.participants.push(voice::Participant {
+            id: streamer.clone(),
+            user: "Sam".into(),
+            person: streamer.clone(),
+            local: false,
+            muted: false,
+            deafened: false,
+            server_muted: false,
+            speaking_blocked: false,
+            server_deafened: false,
+            speaking: false,
+            connected: true,
+            problem: None,
+            streaming: true,
+            video: None,
+            avatar: None,
+        });
+        state.voice.watching = vec![voice::Watching {
+            user: streamer.clone(),
+            name: "Them".into(),
+            opening: false,
+            frames: None,
+            viewers: Vec::new(),
+        }];
+    });
+    let presses = controls_presses(&app);
+    let stopped = stops(&presses);
+    assert!(!stopped.is_empty(), "a control stops watching");
+    assert!(stopped.iter().all(|user| *user == streamer));
+}

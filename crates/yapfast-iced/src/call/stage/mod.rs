@@ -1192,8 +1192,20 @@ pub fn stream_viewers<'a>(
     viewers(app.ctx(), &people, names)
 }
 
+/// The stream the call's controls stop watching: the one shown large,
+/// else the last one opened, while any is watched.
+fn watched_stream(app: &App) -> Option<String> {
+    let watching = &app.client.state().voice.watching;
+    match &app.call.focus {
+        Some(layout::Focus::Stream(user)) if watching.iter().any(|w| &w.user == user) => {
+            Some(user.clone())
+        }
+        _ => watching.last().map(|w| w.user.clone()),
+    }
+}
+
 /// The call's controls under the stage: mute, deafen, the soundboard, the
-/// camera, share the screen, and leave.
+/// camera, share the screen, stop watching a stream, and leave.
 fn call_controls(app: &App) -> Element<'_, Message> {
     let theme = &app.theme;
     let voice = &app.client.state().voice;
@@ -1309,6 +1321,16 @@ fn call_controls(app: &App) -> Element<'_, Message> {
             )
         {
             row_of = row_of.push(ctx.spot(button));
+        }
+        // Stop watching, without leaving the call, as Discord's has it:
+        // a closed eye, apart from leaving's red phone.
+        if let Some(user) = watched_stream(app) {
+            row_of = row_of.extend(gel(
+                Icon::EyeOff,
+                "Stop watching",
+                GelTone::Plain,
+                Some(Message::Call(Event::StopWatching(user))),
+            ));
         }
         let leaving = voice.phase == voice::Phase::Leaving;
         row_of = row_of.extend(gel_call_button(
@@ -1436,6 +1458,15 @@ fn call_controls(app: &App) -> Element<'_, Message> {
             theme,
             when(more),
         )));
+    }
+    if let Some(user) = watched_stream(app) {
+        controls = controls.push(controls::round_button(
+            face(Icon::EyeOff),
+            "Stop watching",
+            theme.raised,
+            theme,
+            Some(Message::Call(Event::StopWatching(user))),
+        ));
     }
     let leaving = voice.phase == voice::Phase::Leaving;
     let (danger, danger_hover) = (theme.danger, theme.danger_hover);

@@ -80,6 +80,8 @@ The call's views and what they do are in `call/`.
   the account panel and the call stage.
 - The controls under the stage, in this order: mute and
   deafen (each with its device menu), the camera, Go Live, the soundboard,
+  while a stream is watched Stop watching (a closed eye, for the stream
+  shown large, else the last opened), which leaves the call as it was,
   and leave. The mute and deafen glyphs draw their strike-through as
   their state changes, both here and on the account panel.
 - The device menus (`call/popups/`: the device menus, the share menu,
