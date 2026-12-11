@@ -2121,3 +2121,79 @@ fn the_share_menu_has_quality_and_frame_rate_sliders() {
     let fps = app.call.share.as_ref().unwrap().quality.fps;
     assert!([15, 30, 60].contains(&fps), "{fps}");
 }
+
+/// Where the DM call panel's grip shows, down the window at `x`: the rows
+/// whose pointer is the vertical resizing one, as drawn, between the
+/// header and the window's foot, whose edges resize the window.
+fn grip_rows(app: &App, x: f32) -> Option<(f32, f32)> {
+    use iced::advanced::renderer::Headless as _;
+    use iced_test::runtime::UserInterface;
+    let mut renderer = iced_test::futures::futures::executor::block_on(iced::Renderer::new(
+        iced::Font::DEFAULT,
+        iced::Pixels(16.0),
+        None,
+    ))
+    .expect("a headless renderer");
+    let mut ui = UserInterface::build(app.view(), app.shell.frame, Default::default(), &mut renderer);
+    let mut rows = None::<(f32, f32)>;
+    let mut y = 120.0;
+    while y < app.shell.frame.height - 20.0 {
+        let at = Point::new(x, y);
+        let mut messages = Vec::new();
+        let (state, _) = ui.update(
+            &[iced::Event::Mouse(iced::mouse::Event::CursorMoved { position: at })],
+            iced::mouse::Cursor::Available(at),
+            &mut renderer,
+            &mut iced::advanced::clipboard::Null,
+            &mut messages,
+        );
+        let interaction = match state {
+            iced_test::runtime::user_interface::State::Updated { mouse_interaction, .. } => {
+                mouse_interaction
+            }
+            iced_test::runtime::user_interface::State::Outdated => iced::mouse::Interaction::None,
+        };
+        if interaction == iced::mouse::Interaction::ResizingVertically {
+            rows = Some(rows.map_or((y, y), |(top, _)| (top, y)));
+        }
+        y += 0.5;
+    }
+    rows
+}
+
+/// The DM call panel's grip, held, stays under the pointer where it was
+/// taken, and follows it by as much as it moves, with Yapfast's own title
+/// bar over the window as without: the press is seen under the bar, while
+/// the drag's pointer comes from the whole window, and it jumped by the
+/// bar's height.
+#[test]
+fn the_dm_call_panels_grip_stays_under_the_pointer() {
+    for own_bar in [false, true] {
+        let (mut app, _folder, _) = in_call();
+        app.shell.own_title_bar = own_bar;
+        super::change(&mut app, |state| {
+            let riley = state.rooms.iter_mut().find(|room| room.id == "riley").expect("Riley's DM");
+            let riley = std::sync::Arc::make_mut(riley);
+            riley.capabilities.dm_calls = true;
+            state.voice.room = Some("riley".into());
+        });
+        app.client.dispatch(Action::Open("riley".into()));
+        let _ = app.sync();
+        let bar = crate::window_bar::bar_height(&app);
+        assert_eq!(bar > 0.0, own_bar);
+        let x = crate::conversation::chat_left(&app) + 200.0;
+        // Each in the window's terms, as the pointer is.
+        let grip = |app: &App| grip_rows(app, x).map(|(top, _)| top + bar);
+        let top = grip(&app).expect("the grip");
+        // The press, as the content under the bar sees it.
+        let taken = Point::new(x, top + 1.0);
+        app.pressed.set(Point::new(taken.x, taken.y - bar));
+        let _ = crate::call::update(&mut app, Event::PanelGrab);
+        let _ = crate::call::update(&mut app, Event::DragTo(taken));
+        assert_eq!(grip(&app), Some(top), "unmoved, it stays put (own bar {own_bar})");
+        let _ = crate::call::update(&mut app, Event::DragTo(Point::new(x, taken.y + 30.0)));
+        assert_eq!(grip(&app), Some(top + 30.0), "it follows the pointer");
+        let _ = crate::call::update(&mut app, Event::Drop);
+        assert_eq!(grip(&app), Some(top + 30.0), "and stays where it was let go");
+    }
+}

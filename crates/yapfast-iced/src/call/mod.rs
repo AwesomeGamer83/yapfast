@@ -277,7 +277,14 @@ pub fn members_hidden(app: &App) -> bool {
         .is_some_and(|room| app.call.members_hidden.contains(room))
 }
 
-pub fn update(app: &mut App, event: Event) -> Task<Message> {
+pub fn update(app: &mut App, mut event: Event) -> Task<Message> {
+    // A drag's pointer comes from the window, while the press that took
+    // it was seen by the content under Yapfast's own title bar, which
+    // sees the room below the bar as the whole window: both in the
+    // content's terms, a held grip stays under the pointer.
+    if let Event::DragTo(at) = &mut event {
+        at.y -= crate::window_bar::bar_height(app);
+    }
     let voice = &app.client.state().voice;
     let action = match event {
         Event::Join(room) => Action::RequestJoinVoice(room),

@@ -167,7 +167,11 @@ The call's views and what they do are in `call/`.
   in it with Join the call, or Accept and Decline while it rings. Its
   height is measured against a one-line composer, so it keeps it while a
   draft grows and the messages give way; only a draft taller than their
-  room takes from it. A call
+  room takes from it. In the call, the grip along its bottom edge drags
+  it taller or shorter, staying under the pointer where it was taken: a
+  drag's pointer comes from the whole window, and `call::update` puts it
+  in the terms of the content under Yapfast's own title bar, where the
+  press was seen. A call
   ringing in a DM that isn't open shows a card, dragged by a press
   anywhere on it outside its buttons, its
   ring round the caller pulsing once a second (`call::dm::Pulse`, drawn
