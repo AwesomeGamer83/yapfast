@@ -26,7 +26,13 @@ use crate::{
 
 /// A DM's call panel above its messages: the least it takes while in the
 /// call, and its height while offering to join.
-const CALL_LEAST: f32 = 260.0;
+const CALL_LEAST: f32 = 160.0;
+/// The share of the room it takes by itself, unless dragged; and what's
+/// left for the messages at its tallest.
+const CALL_FIRST: f32 = 260.0;
+const MESSAGES_LEAST: f32 = 120.0;
+/// The grip along its bottom edge.
+const GRIP: f32 = 7.0;
 const INVITE: f32 = 210.0;
 /// How much of the room it takes beside the messages', more while a tile
 /// shows large.
@@ -59,12 +65,32 @@ pub fn dm_panel_height(app: &App, below_header: f32) -> f32 {
     if !crate::call::stage::voice_here(app) {
         return INVITE;
     }
-    let share = if app.call.focus.is_some() {
-        SHARE_FOCUSED
-    } else {
-        SHARE
-    };
-    (room * share / (1.0 + share)).max(CALL_LEAST)
+    panel_fit(room, app.layout.dm_call_height, app.call.focus.is_some())
+}
+
+/// The call panel's height in `room`: as dragged, between its least and
+/// what leaves the messages theirs; else its share of the room.
+fn panel_fit(room: f32, dragged: Option<f32>, focused: bool) -> f32 {
+    let most = (room - MESSAGES_LEAST).max(CALL_LEAST);
+    if let Some(dragged) = dragged {
+        return dragged.clamp(CALL_LEAST, most);
+    }
+    let share = if focused { SHARE_FOCUSED } else { SHARE };
+    (room * share / (1.0 + share)).max(CALL_FIRST).min(most)
+}
+
+#[cfg(test)]
+mod panel_tests {
+    use super::*;
+
+    #[test]
+    fn a_dragged_panel_keeps_its_height_within_bounds() {
+        assert_eq!(panel_fit(900.0, Some(500.0), false), 500.0);
+        assert_eq!(panel_fit(900.0, Some(5000.0), false), 900.0 - MESSAGES_LEAST);
+        assert_eq!(panel_fit(900.0, Some(10.0), false), CALL_LEAST);
+        assert_eq!(panel_fit(900.0, None, false), 900.0 * 0.8 / 1.8);
+        assert_eq!(panel_fit(200.0, None, false), CALL_LEAST, "a short window");
+    }
 }
 
 /// The DM's call above its messages, while it shows.
@@ -72,19 +98,51 @@ pub fn dm_call_view(app: &App) -> Option<Element<'_, Message>> {
     let room = dm_call_shown(app)?;
     let below_header = app.window.height - crate::header::HEIGHT - 1.0;
     let height = dm_panel_height(app, below_header);
-    let body = if crate::call::stage::voice_here(app) {
+    let in_call = crate::call::stage::voice_here(app);
+    let body = if in_call {
         crate::call::stage::call_panel(app)
     } else {
         call_invite(app, room)
     };
     let theme = &app.theme;
     let stage = theme.stage;
+    if !in_call {
+        return Some(
+            column![
+                container(body)
+                    .width(Length::Fill)
+                    .height(height - 1.0)
+                    .style(move |_| fill(stage)),
+                controls::bar(theme.edge, Length::Fill, 1),
+            ]
+            .into(),
+        );
+    }
+    // In the call its bottom edge drags it taller or shorter; a double
+    // click puts it back.
+    let held = app.call.panel_drag.is_some();
+    let pill = if held { theme.accent } else { theme.muted };
+    let grip = iced::widget::mouse_area(
+        container(
+            container(Space::new().width(36).height(3))
+                .style(move |_| rounded(pill, 2.0)),
+        )
+        .width(Length::Fill)
+        .height(GRIP - 1.0)
+        .center_x(Length::Fill)
+        .center_y(GRIP - 1.0)
+        .style(move |_| fill(stage)),
+    )
+    .on_press(Message::Call(Event::PanelGrab))
+    .on_double_click(Message::Call(Event::PanelReset))
+    .interaction(iced::mouse::Interaction::ResizingVertically);
     Some(
         column![
             container(body)
                 .width(Length::Fill)
-                .height(height - 1.0)
+                .height(height - GRIP)
                 .style(move |_| fill(stage)),
+            grip,
             controls::bar(theme.edge, Length::Fill, 1),
         ]
         .into(),

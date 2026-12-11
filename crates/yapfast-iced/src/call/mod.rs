@@ -93,6 +93,9 @@ pub struct Call {
     /// Its grip is held, and where the pointer took it: the corner picture
     /// is resized while it is.
     pub resize: Option<Resize>,
+    /// A DM call panel's bottom edge is held: where the pointer took it
+    /// and the panel's height then.
+    pub panel_drag: Option<(f32, f32)>,
     /// The call was connected as the window last looked: it unmutes or
     /// deafens on joining once.
     pub ready: bool,
@@ -249,6 +252,10 @@ pub enum Event {
     /// The corner picture pressed, its grip's or elsewhere; the pointer
     /// moved to here in the window while it's held, and let go.
     Grab,
+    /// A DM call panel's bottom edge pressed, to drag it taller or shorter.
+    PanelGrab,
+    /// Its bottom edge double-clicked: back to the height it takes itself.
+    PanelReset,
     DragTo(Point),
     Drop,
 }
@@ -520,6 +527,35 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             } else {
                 app.call.grab = Some(None);
             }
+            return Task::none();
+        }
+        Event::PanelGrab => {
+            let below_header = app.window.height - crate::header::HEIGHT - 1.0;
+            let height = crate::call::dm::dm_panel_height(app, below_header);
+            app.call.panel_drag = Some((app.pressed.get().y, height));
+            return Task::none();
+        }
+        Event::PanelReset => {
+            app.call.panel_drag = None;
+            app.layout.dm_call_height = None;
+            crate::layout::store(app.client.root(), "dm_call_height", None::<f32>);
+            app.call.stage_seen.set(None);
+            crate::call::stage::place_videos(app);
+            return Task::none();
+        }
+        Event::DragTo(at) if app.call.panel_drag.is_some() => {
+            let (from, height) = app.call.panel_drag.unwrap_or_default();
+            app.layout.dm_call_height = Some(height + at.y - from);
+            app.call.stage_seen.set(None);
+            return Task::none();
+        }
+        Event::Drop if app.call.panel_drag.is_some() => {
+            app.call.panel_drag = None;
+            let below_header = app.window.height - crate::header::HEIGHT - 1.0;
+            let settled = crate::call::dm::dm_panel_height(app, below_header).round();
+            app.layout.dm_call_height = Some(settled);
+            crate::layout::store(app.client.root(), "dm_call_height", Some(settled));
+            crate::call::stage::place_videos(app);
             return Task::none();
         }
         Event::DragTo(at) => {
