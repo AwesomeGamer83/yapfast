@@ -130,7 +130,7 @@ pub fn stage(app: &App) -> (Vec<Slot>, Option<usize>, Vec<Rectangle>, f32) {
     stage_in(app, stage_size(app))
 }
 
-pub(super) fn dm_stage(app: &App) -> bool {
+pub(crate) fn dm_stage(app: &App) -> bool {
     voice_here(app) && super::dm::dm_call(app).is_some()
 }
 

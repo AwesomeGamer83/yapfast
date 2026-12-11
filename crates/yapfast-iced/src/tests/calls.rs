@@ -2277,3 +2277,197 @@ fn the_calls_controls_stop_watching_a_stream_without_leaving() {
     assert!(!stopped.is_empty(), "a control stops watching");
     assert!(stopped.iter().all(|user| *user == streamer));
 }
+
+/// The preview's call with Sam in it, streaming, and their stream watched.
+fn watching_sam(app: &mut App) {
+    super::change(app, |state| {
+        state.voice.participants.push(voice::Participant {
+            id: "sam".into(),
+            user: "Sam".into(),
+            person: "sam".into(),
+            local: false,
+            muted: false,
+            deafened: false,
+            server_muted: false,
+            speaking_blocked: false,
+            server_deafened: false,
+            speaking: false,
+            connected: true,
+            problem: None,
+            streaming: true,
+            video: None,
+            avatar: None,
+        });
+        state.voice.watching = vec![voice::Watching {
+            user: "sam".into(),
+            name: "Sam".into(),
+            opening: false,
+            frames: Some(std::sync::Arc::new(
+                yapfast_core::frames::Frames::create(64, 36).expect("frames"),
+            )),
+            viewers: Vec::new(),
+        }];
+    });
+}
+
+/// Where the window's pointer is a hand, in `area`: the last such spot,
+/// down then across.
+fn pointer_spot(app: &App, area: Rectangle) -> Option<Point> {
+    use iced::advanced::renderer::Headless as _;
+    use iced_test::runtime::UserInterface;
+    let mut renderer = iced_test::futures::futures::executor::block_on(iced::Renderer::new(
+        iced::Font::DEFAULT,
+        iced::Pixels(16.0),
+        None,
+    ))
+    .expect("a headless renderer");
+    let mut ui = UserInterface::build(app.view(), app.shell.frame, Default::default(), &mut renderer);
+    let mut found = None;
+    let mut y = area.y;
+    while y < area.y + area.height {
+        let mut x = area.x;
+        while x < area.x + area.width {
+            let at = Point::new(x, y);
+            let mut messages = Vec::new();
+            let (state, _) = ui.update(
+                &[iced::Event::Mouse(iced::mouse::Event::CursorMoved { position: at })],
+                iced::mouse::Cursor::Available(at),
+                &mut renderer,
+                &mut iced::advanced::clipboard::Null,
+                &mut messages,
+            );
+            if let iced_test::runtime::user_interface::State::Updated { mouse_interaction, .. } = state
+                && mouse_interaction == iced::mouse::Interaction::Pointer
+            {
+                found = Some(at);
+            }
+            x += 4.0;
+        }
+        y += 4.0;
+    }
+    found
+}
+
+/// A click as the window gets it: the pointer there, then pressed and let
+/// go, each a frame of the same widgets.
+fn live_click(live: &mut super::editor::Live, app: &mut App, at: Point) {
+    live_click_while(live, app, at, |_| {});
+}
+
+/// [`live_click`], with `meanwhile` changing the call between the press and
+/// its release, as a call does while it's held.
+fn live_click_while(
+    live: &mut super::editor::Live,
+    app: &mut App,
+    at: Point,
+    meanwhile: impl Fn(&mut App),
+) {
+    use iced::mouse::{Button, Event as Mouse};
+    live.frame(app, &[], at);
+    live.frame(app, &[], at);
+    live.frame(app, &[iced::Event::Mouse(Mouse::ButtonPressed(Button::Left))], at);
+    meanwhile(app);
+    live.frame(app, &[], at);
+    live.frame(app, &[iced::Event::Mouse(Mouse::ButtonReleased(Button::Left))], at);
+}
+
+/// A stream shown large: its full screen button, under the pointer at the
+/// tile's foot, works with a click, and so does leaving full screen.
+#[test]
+fn a_large_streams_full_screen_buttons_work_with_a_click() {
+    let (mut app, _folder, _) = in_call();
+    watching_sam(&mut app);
+    let (slots, _, tiles, _) = crate::call::stage::stage(&app);
+    // Without a camera, Sam's stream shows in their own tile.
+    let sam = app.client.state().voice.participants.iter().position(|person| person.id == "sam");
+    let place = slots
+        .iter()
+        .position(|slot| {
+            matches!(slot, crate::call::stage::Slot::Stream(_))
+                || matches!(slot, crate::call::stage::Slot::Person(index) if Some(*index) == sam)
+        })
+        .expect("Sam's stream");
+    let _ = crate::call::update(&mut app, Event::Focus(Some(place)));
+    let mut live = super::editor::Live::new();
+    let frame = app.shell.frame;
+    // The pointer onto the large tile, which shows its buttons.
+    let middle = Point::new(frame.width / 2.0, frame.height / 2.0 - 40.0);
+    live.frame(&mut app, &[], middle);
+    live.frame(&mut app, &[], middle);
+    assert_eq!(app.call.pointed, Some(place), "the tile under the pointer {tiles:?}");
+    // The lowest hand above the call's controls is its full screen button.
+    // The large tile's corner, in the window: the stage starts under the
+    // header and the line over the call, right of the sidebar.
+    let (_, _, tiles, _) = crate::call::stage::stage(&app);
+    let tile = tiles[place];
+    let origin = Point::new(
+        crate::conversation::chat_left(&app),
+        crate::header::HEIGHT + 1.0 + crate::call::stage::CONTROLS - 56.0 - 8.0,
+    );
+    let above_controls = Rectangle::new(
+        Point::new(origin.x + tile.x + tile.width - 70.0, origin.y + tile.y + tile.height - 90.0),
+        Size::new(70.0, 110.0),
+    );
+    let button = pointer_spot(&app, above_controls).expect("the full screen button");
+    // Sam starts speaking as it's held: their tile's ring shows.
+    live_click_while(&mut live, &mut app, button, |app| {
+        super::change(app, |state| {
+            for person in &mut state.voice.participants {
+                person.speaking |= person.id == "sam";
+            }
+        });
+    });
+    assert!(app.call.full, "full screen");
+    // Full screen, its button leaves it.
+    live.frame(&mut app, &[], middle);
+    live.frame(&mut app, &[], middle);
+    let whole = Rectangle::new(Point::new(frame.width / 2.0, 0.0), Size::new(frame.width / 2.0 - 8.0, frame.height - 8.0));
+    let exit = pointer_spot(&app, whole).expect("the exit button");
+    live_click(&mut live, &mut app, exit);
+    assert!(!app.call.full, "out of full screen");
+}
+
+/// A stream shown large with the members hidden: Show Members, under it,
+/// works with a click as the window gets one, pointer onto it first.
+#[test]
+fn show_members_under_a_large_stream_works_with_a_click() {
+    for dm in [false, true] {
+        show_members_works_with_a_click(dm);
+    }
+}
+
+fn show_members_works_with_a_click(dm: bool) {
+    use crate::call::stage::MEMBERS_TOGGLE;
+    let (mut app, _folder, _) = in_call();
+    if dm {
+        super::change(&mut app, |state| {
+            let riley = state.rooms.iter_mut().find(|room| room.id == "riley").expect("Riley's DM");
+            std::sync::Arc::make_mut(riley).capabilities.dm_calls = true;
+            state.voice.room = Some("riley".into());
+        });
+        app.client.dispatch(Action::Open("riley".into()));
+        let _ = app.sync();
+        assert!(crate::call::stage::dm_stage(&app));
+    }
+    watching_sam(&mut app);
+    let (slots, _, _, _) = crate::call::stage::stage(&app);
+    let sam = app.client.state().voice.participants.iter().position(|person| person.id == "sam");
+    let place = slots
+        .iter()
+        .position(|slot| matches!(slot, crate::call::stage::Slot::Person(index) if Some(*index) == sam))
+        .expect("Sam's stream");
+    let _ = crate::call::update(&mut app, Event::Focus(Some(place)));
+    let _ = crate::call::update(&mut app, Event::ToggleMembers);
+    assert!(crate::call::members_hidden(&app));
+    let pill = {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), app.shell.frame, app.view());
+        ui.find(iced::widget::Id::new(MEMBERS_TOGGLE)).expect("Show Members").bounds().center()
+    };
+    let mut live = super::editor::Live::new();
+    let frame = app.shell.frame;
+    let middle = Point::new(frame.width / 2.0, frame.height / 2.0 - 40.0);
+    live.frame(&mut app, &[], middle);
+    live.frame(&mut app, &[], middle);
+    live_click(&mut live, &mut app, pill);
+    assert!(!crate::call::members_hidden(&app), "the members show (in a DM {dm})");
+}

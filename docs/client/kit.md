@@ -213,7 +213,11 @@ and the app uses them with its one `Message`, so nothing is mapped:
   Hooks that keep nothing keep `Stateless`, never `()`: `()` is the tag
   of iced's stateless widgets, so a wrap shown where one was would take
   over its tree, which holds no state, and crash (`Wrap::new` asserts it
-  in debug builds).
+  in debug builds). Likewise a stack whose layers come and go keeps each
+  layer's place, an empty `Space` while it's away (`tile`'s overlays:
+  the speaking ring, the name, the corners): iced matches a stack's
+  children by place, so one appearing would move those after it to
+  another's state, and a button held there would lose its press.
   The widgets name no message of the app's: each is generic over the
   message it carries (`Rows<'a, M>`, `Hooks<M>`), and the app uses them
   with its one `Message`.

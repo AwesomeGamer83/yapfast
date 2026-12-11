@@ -194,46 +194,53 @@ impl<'a, M: Clone + 'a> From<Tile<'a, M>> for Element<'a, M> {
         let shadow = tile.shadow;
         let outline = tile.outline;
         let ground = tile.ground;
-        let mut over = stack![].width(width).height(height);
-        if let Some(ring) = tile.ring {
-            over = over.push(container(Space::new()).width(width).height(height).style(
-                move |_| container::Style {
+        // Each overlay keeps its place in the stack, an empty space while
+        // it's away: one coming or going (the speaking ring, as often as
+        // someone talks) would move those after it to another widget's
+        // state, and a button held there (full screen, stop watching)
+        // would lose its press.
+        fn slot<'a, M: 'a>(overlay: Option<Element<'a, M>>) -> Element<'a, M> {
+            overlay.unwrap_or_else(|| Space::new().into())
+        }
+        let ring = tile.ring.map(|ring| {
+            container(Space::new())
+                .width(width)
+                .height(height)
+                .style(move |_| container::Style {
                     border: Border {
                         color: ring,
                         width: RING,
                         radius: radius.into(),
                     },
                     ..Default::default()
-                },
-            ));
-        }
-        if let Some(chip) = tile.chip {
-            over = over.push(
-                pin(container(chip).max_width((width - 2.0 * INSET).max(0.0)))
-                    .x(INSET)
-                    .y(height - CHIP - INSET),
-            );
-        }
-        if let Some(badge) = tile.top_left {
-            over = over.push(pin(badge).x(INSET).y(INSET));
-        }
-        if !tile.top_right.is_empty() {
-            over = over.push(
-                container(row(tile.top_right).spacing(8).align_y(Alignment::Center))
-                    .padding(INSET)
-                    .align_right(width),
-            );
-        }
-        if let Some(corner) = tile.bottom_right {
-            over = over.push(
-                container(corner)
-                    .padding(INSET)
-                    .width(width)
-                    .height(height)
-                    .align_x(Alignment::End)
-                    .align_y(Alignment::End),
-            );
-        }
+                })
+                .into()
+        });
+        let chip = tile.chip.map(|chip| {
+            pin(container(chip).max_width((width - 2.0 * INSET).max(0.0)))
+                .x(INSET)
+                .y(height - CHIP - INSET)
+                .into()
+        });
+        let badge = tile.top_left.map(|badge| pin(badge).x(INSET).y(INSET).into());
+        let top_right = (!tile.top_right.is_empty()).then(|| {
+            container(row(tile.top_right).spacing(8).align_y(Alignment::Center))
+                .padding(INSET)
+                .align_right(width)
+                .into()
+        });
+        let corner = tile.bottom_right.map(|corner| {
+            container(corner)
+                .padding(INSET)
+                .width(width)
+                .height(height)
+                .align_x(Alignment::End)
+                .align_y(Alignment::End)
+                .into()
+        });
+        let over = stack![slot(ring), slot(chip), slot(badge), slot(top_right), slot(corner)]
+            .width(width)
+            .height(height);
         let face = container(stack![tile.content, Above::new(over, 0.0)])
             .width(width)
             .height(height)

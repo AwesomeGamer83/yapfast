@@ -583,13 +583,13 @@ fn the_profiles_form_keeps_its_width_in_a_wide_window() {
 /// The window as iced runs it: each frame's widgets diffed against the
 /// last's tree, not built afresh as the simulator does, so a widget tree
 /// that falls out of step with its widgets shows.
-struct Live {
+pub(super) struct Live {
     cache: Option<iced_test::runtime::user_interface::Cache>,
     renderer: iced::Renderer,
 }
 
 impl Live {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         use iced::advanced::renderer::Headless as _;
         let renderer = iced_test::futures::futures::executor::block_on(iced::Renderer::new(
             iced::Font::DEFAULT,
@@ -602,7 +602,7 @@ impl Live {
 
     /// One frame: `events` go to the widgets, the window draws, and their
     /// messages go to the app.
-    fn frame(&mut self, app: &mut App, events: &[iced::Event], at: iced::Point) {
+    pub(super) fn frame(&mut self, app: &mut App, events: &[iced::Event], at: iced::Point) {
         use iced_test::runtime::UserInterface;
         let theme = app.theme();
         let messages = {
