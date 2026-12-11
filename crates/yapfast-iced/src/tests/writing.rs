@@ -1029,12 +1029,10 @@ fn a_long_command_option_is_cut_off_at_its_pills_edge() {
     let mut ui = Simulator::with_size(iced::Settings::default(), app.shell.frame, app.view());
     let mut shown = Vec::new();
     let _ = ui.find(|candidate: Candidate<'_>| {
-        if let Candidate::Text { content, bounds, visible_bounds, .. } = candidate
-            && content.contains("example.com")
+        if let Candidate::Text { content, bounds, visible_bounds: Some(visible), .. } = candidate
+            && content == long
         {
-            if let Some(visible) = visible_bounds && content == long {
-                shown.push((bounds, visible));
-            }
+            shown.push((bounds, visible));
         }
         None::<()>
     });

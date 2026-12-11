@@ -2066,7 +2066,8 @@ fn the_share_menus_choices_close_as_the_pointer_leaves() {
     point_at(&mut app, "Audio");
     assert_eq!(side(&app), Some(Setting::Audio));
     // The pointer through `points`, one move at a time.
-    let through = |app: &mut App, points: &[&dyn Fn(&mut iced_test::Simulator<'_, crate::app::Message>) -> Point]| {
+    type Spot = dyn Fn(&mut iced_test::Simulator<'_, crate::app::Message>) -> Point;
+    let through = |app: &mut App, points: &[&Spot]| {
         interact(app, |ui| {
             for point in points {
                 let at = point(ui);
