@@ -281,17 +281,17 @@ pub fn incoming_view(app: &App) -> Option<Element<'_, Message>> {
     let (ground, edge) = (theme.raised, theme.edge);
     let border = theme.surface_border("dialog", 12.0, 1.0, edge);
     let shadow = theme.surface_shadow("dialog", card_shadow());
-    let card = opaque(
-        container(card)
-            .width(INCOMING_WIDTH)
-            .style(move |_| container::Style {
-                background: Some(ground.into()),
-                border,
-                shadow,
-                ..Default::default()
-            }),
-    );
+    let card = container(card)
+        .width(INCOMING_WIDTH)
+        .style(move |_| container::Style {
+            background: Some(ground.into()),
+            border,
+            shadow,
+            ..Default::default()
+        });
     // Dragged anywhere in the window; a double click centres it again.
+    // Inside `opaque`, which takes every press: outside it, the press never
+    // reached the drag.
     let held = app.call.incoming_drag.is_some();
     let card = iced::widget::mouse_area(card)
         .on_press(Message::Call(Event::IncomingGrab))
@@ -301,6 +301,7 @@ pub fn incoming_view(app: &App) -> Option<Element<'_, Message>> {
         } else {
             iced::mouse::Interaction::Grab
         });
+    let card = opaque(card);
     let corner = incoming_corner(app);
     Some(
         container(card)

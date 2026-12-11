@@ -1985,3 +1985,49 @@ fn a_stream_popped_out_takes_its_frames_and_zooms_on_its_own() {
     });
     assert!(app.call.popouts.is_empty());
 }
+
+/// A DM not open rings: its card over the window, by its name.
+fn ringing_card(app: &mut App) -> String {
+    let mut name = String::new();
+    super::change(app, |state| {
+        let open = state.selected.clone();
+        let room = state
+            .rooms
+            .iter_mut()
+            .find(|room| Some(&room.id) != open.as_ref() && room.person.is_some())
+            .expect("a DM");
+        let room = std::sync::Arc::make_mut(room);
+        room.incoming = true;
+        name = room.name.clone();
+    });
+    assert!(crate::call::dm::incoming_view(app).is_some(), "it rings");
+    name
+}
+
+#[test]
+fn a_press_on_the_incoming_calls_card_drags_it() {
+    use crate::app::Message;
+    use iced::mouse;
+    let (mut app, folder) = preview();
+    let name = ringing_card(&mut app);
+    let before = crate::call::dm::incoming_corner(&app);
+    // Pressed as a person presses it, through the card's widgets: the
+    // card swallowed the press before the drag saw it.
+    interact(&mut app, |ui| {
+        let card = ui.find(name.as_str()).expect("the card");
+        ui.point_at(card.visible_bounds().expect("in view").center());
+        ui.simulate([iced::Event::Mouse(mouse::Event::ButtonPressed(
+            mouse::Button::Left,
+        ))]);
+    });
+    assert!(app.call.incoming_drag.is_some(), "the press grabs it");
+    let from = app.pressed.get();
+    let _ = app.update(Message::Call(Event::DragTo(Point::new(from.x - 100.0, from.y + 40.0))));
+    let _ = app.update(Message::Call(Event::Drop));
+    let after = crate::call::dm::incoming_corner(&app);
+    assert_eq!((after.x, after.y), (before.x - 100.0, before.y + 40.0), "moved with it");
+    assert!(
+        crate::layout::Layout::read(folder.path()).incoming_at.is_some(),
+        "kept"
+    );
+}
