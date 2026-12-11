@@ -60,13 +60,25 @@ fn dm_call_shown(app: &App) -> Option<&ChatRoom> {
 }
 
 /// The DM's call panel's height out of the room between the header
-/// and the composer, `below_header` being all below the header.
+/// and the composer, `below_header` being all below the header. The room
+/// is the composer's at one line, so the panel keeps its height while a
+/// draft grows, as Discord's does, and the messages give way; only a
+/// draft taller than the messages' room takes from the panel, so it never
+/// pushes the composer out of the window.
 pub fn dm_panel_height(app: &App, below_header: f32) -> f32 {
-    let room = (crate::composer::composer_top(app) - (app.window.height - below_header)).max(0.0);
+    let above = app.window.height - below_header;
+    let room = (crate::composer::composer_rest_top(app) - above).max(0.0);
     if !crate::call::stage::voice_here(app) {
         return INVITE;
     }
-    panel_fit(room, app.layout.dm_call_height, app.call.focus.is_some())
+    let left = (crate::composer::composer_top(app) - above).max(0.0);
+    panel_beside_draft(room, left, app.layout.dm_call_height, app.call.focus.is_some())
+}
+
+/// The panel's height in the `room` above a one-line composer, with `left`
+/// above the composer as it is now.
+fn panel_beside_draft(room: f32, left: f32, dragged: Option<f32>, focused: bool) -> f32 {
+    panel_fit(room, dragged, focused).min(left.max(CALL_LEAST))
 }
 
 /// The call panel's height in `room`: as dragged, between its least and
@@ -91,6 +103,16 @@ mod panel_tests {
         assert_eq!(incoming_share(wide, iced::Point::new(-80.0, 5000.0)), (0.0, 1.0), "kept in");
         let tiny = iced::Size::new(200.0, 100.0);
         assert_eq!(incoming_share(tiny, iced::Point::new(40.0, 40.0)), (0.5, 0.5));
+    }
+
+    #[test]
+    fn the_panel_keeps_its_height_while_a_draft_grows() {
+        // 600 px above a one-line composer; a draft of a few lines takes
+        // 100 px of it, then one of many lines 500.
+        let rest = panel_beside_draft(600.0, 600.0, None, false);
+        assert_eq!(panel_beside_draft(600.0, 500.0, None, false), rest, "the same");
+        assert_eq!(panel_beside_draft(600.0, 500.0, Some(300.0), false), 300.0, "dragged");
+        assert_eq!(panel_beside_draft(600.0, 100.0, Some(300.0), false), CALL_LEAST, "gives way last");
     }
 
     #[test]

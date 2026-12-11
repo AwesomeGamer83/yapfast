@@ -172,6 +172,14 @@ pub fn composer_buttons_top(app: &App) -> f32 {
     app.window.height - GUTTER - BUTTON_INSET - 32.0
 }
 
+/// Where the composer's top is with a draft of one line and nothing
+/// staged: what the room above it is measured from where it shouldn't
+/// change as a draft grows.
+pub fn composer_rest_top(app: &App) -> f32 {
+    app.window.height - GUTTER - HEIGHT
+}
+
+/// The composer's top as it is: its draft's lines and the files staged.
 pub fn composer_top(app: &App) -> f32 {
     let foot = GUTTER;
     let tray = if app.client.state().staged().is_empty() {

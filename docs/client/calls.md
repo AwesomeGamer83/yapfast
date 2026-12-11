@@ -155,8 +155,12 @@ The call's views and what they do are in `call/`.
   Their words and graph are the core's `call_details`.
 - A DM's call (`call/dm.rs`) shows above its messages, taking more room
   while a tile is large: the stage and controls while in it, else who is
-  in it with Join the call, or Accept and Decline while it rings. A call
-  ringing in a DM that isn't open shows a card at the window's top, its
+  in it with Join the call, or Accept and Decline while it rings. Its
+  height is measured against a one-line composer, so it keeps it while a
+  draft grows and the messages give way; only a draft taller than their
+  room takes from it. A call
+  ringing in a DM that isn't open shows a card, dragged by a press
+  anywhere on it outside its buttons, its
   ring round the caller pulsing once a second (`call::dm::Pulse`, drawn
   anew 30 times a second only while it rings), and
   switching calls asks first (Escape cancels, Enter confirms). The DM's
