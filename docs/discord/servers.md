@@ -169,6 +169,11 @@ and the choice shows only then. docs.discord.food doesn't say which
 channel Discord's client picks for a server, so Yapfast takes the one it
 would open.
 
+Where the account may not create invites but the server has a vanity
+link (READY's `vanity_url_code`), the choice still shows, as Discord's
+Invite People does, and the dialog holds `https://discord.gg/<code>` with
+only Done: that link can't be remade (#614).
+
 ## Invite to server
 
 Someone's menu has an Invite to server submenu, as Discord's has, in a

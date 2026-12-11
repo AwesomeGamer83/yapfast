@@ -40,6 +40,7 @@ pub enum Card {
     MessageDisplay,
     MessageSending,
     MessageShortcuts,
+    Plugins,
     Notifications,
     Language,
     DateTime,
@@ -82,6 +83,7 @@ impl Card {
             Card::MessageDisplay => "Display",
             Card::MessageSending => "Sending",
             Card::MessageShortcuts => "Shortcuts",
+            Card::Plugins => "Plugins",
             Card::Notifications => "Desktop notifications",
             Card::Language => "App language",
             Card::DateTime => "Date and time",
@@ -116,7 +118,10 @@ impl Card {
                 Section::Voice
             }
             Card::Sounds | Card::Soundboard => Section::Sounds,
-            Card::MessageDisplay | Card::MessageSending | Card::MessageShortcuts => {
+            Card::MessageDisplay
+            | Card::MessageSending
+            | Card::MessageShortcuts
+            | Card::Plugins => {
                 Section::Messages
             }
             Card::Notifications => Section::Notifications,
@@ -294,6 +299,46 @@ catalog! {
         "The links still go to the same page.",
         "Takes out tags like utm_source and fbclid, and share ids from YouTube, Spotify and X.",
         "utm privacy";
+    JumpToTop in Plugins: "Jump to Top",
+        "A button in a Discord channel's header that shows its first messages.",
+        "Vencord's JumpToTop plugin, as Gravecord has it.", "jumptotop first oldest beginning";
+    ClearUrls in Plugins: "ClearURLs",
+        "Cleans the links you send with the ClearURLs project's rules for over 200 sites.",
+        "On top of Remove tracking from links you send. The rules are read the first time a link you send has a query.",
+        "clearurls tracking amazon";
+    NoTypingAnimation in Plugins: "No typing animation",
+        "The typing dots stand still, so they draw no frames while people type.",
+        "Vencord's NoTypingAnimation plugin.", "notypinganimation dots cpu";
+    OpenInApp in Plugins: "Open in app",
+        "Spotify, Steam, Epic Games, Tidal, Apple Music, VRChat and Telegram links open in their apps.",
+        "Vencord's OpenInApp plugin. Short links still open in the browser.", "openinapp spotify steam";
+    ColorSighted in Plugins: "Color sighted",
+        "Status dots are plain dots of their colour, without idle's moon or Do Not Disturb's bar.",
+        "Vencord's ColorSighted plugin, as Discord drew them in 2015 to 2017.", "colorsighted status dot";
+    MessageLogger in Plugins: "Keep deleted messages",
+        "Messages deleted in an open channel stay, marked, and edits keep what they replaced.",
+        "MessageLoggerEnhanced, in memory only: nothing is written to disk. Muted servers and categories are left alone.", "messageloggerenhanced logger deleted edits history";
+    ClipUpload in Plugins: "Send videos as clips",
+        "MP4 files you send go out as Discord clips, which show in the Clips gallery.",
+        "Equicord's ClipUpload; your file isn't changed, the clip's marker is added to what's sent.", "clipupload clips mp4";
+    ZipPreview in Plugins: "ZIP preview",
+        "A ZIP file's card can show the files inside it.",
+        "Equicord's ZipPreview, leaner: only the archive's directory is downloaded, nothing unpacked.", "zippreview archive";
+    TranslatePlugin in Plugins: "Translate",
+        "Translate in a message's menu shows it in English under it.",
+        "Vencord's Translate: the text goes to Google Translate only when you pick it.", "translate google";
+    BetterMutualServers in Plugins: "Better mutual servers",
+        "A full profile's Mutual Servers shows when they joined each and their highest roles there.",
+        "Equicord's BetterMutualServers, from what Yapfast already knows of members.", "bettermutualservers roles joined";
+    SearchFix in Plugins: "Search past 5000",
+        "A search page past Discord's 5000 asks in the other order from the start, instead of failing.",
+        "Equicord's SearchFix. Not exact: it shows the other end's first results.", "searchfix";
+    NoButtonTooltips in Plugins: "No button tooltips",
+        "Icon buttons show no tooltip when pointed at.",
+        "Declutter's Remove button tooltips.", "declutter tooltip";
+    HideActiveNow in Plugins: "Hide Active Now",
+        "No Active Now column beside the friends list.",
+        "EquiTweaks' Remove activity section.", "equitweaks activity";
     PeekChannels in MessageShortcuts: "Peek at channels",
         "Hold Alt over a channel or DM to see its newest messages without opening it.",
         "Peeking doesn't mark it read.", "preview";
@@ -741,7 +786,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
                 .is_some_and(|at| at != DEFAULT_SENSITIVITY as i32) =>
         {
             call(Voice::Sensitivity(
-                (DEFAULT_SENSITIVITY as i32 + 80) as u32,
+                (DEFAULT_SENSITIVITY as i32 - yapfast_core::noise::QUIETEST_SENSITIVITY) as u32,
                 true,
             ))
         }
@@ -786,6 +831,26 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::ReplyPing => back_on(prefs.reply_ping, Pref::ReplyPing),
         Key::StripTracking => back_on(prefs.strip_tracking, Pref::StripTracking),
         Key::PeekChannels => back_off(layout.peek_channels, Pref::PeekChannels),
+        Key::JumpToTop => back_off(layout.plugin_jump_to_top, Pref::JumpToTop),
+        Key::ClearUrls => back_off(layout.plugin_clear_urls, Pref::ClearUrls),
+        Key::OpenInApp => back_off(layout.plugin_open_in_app, Pref::OpenInApp),
+        Key::NoButtonTooltips => {
+            back_off(layout.plugin_no_button_tooltips, Pref::NoButtonTooltips)
+        }
+        Key::SearchFix => back_off(layout.plugin_search_fix, Pref::SearchFix),
+        Key::TranslatePlugin => back_off(layout.plugin_translate, Pref::Translate),
+        Key::ZipPreview => back_off(layout.plugin_zip_preview, Pref::ZipPreview),
+        Key::ClipUpload => back_off(layout.plugin_clip_upload, Pref::ClipUpload),
+        Key::MessageLogger => back_off(layout.plugin_message_logger, Pref::MessageLogger),
+        Key::BetterMutualServers => back_off(
+            layout.plugin_better_mutual_servers,
+            Pref::BetterMutualServers,
+        ),
+        Key::HideActiveNow => back_off(layout.plugin_hide_active_now, Pref::HideActiveNow),
+        Key::ColorSighted => back_off(layout.plugin_color_sighted, Pref::ColorSighted),
+        Key::NoTypingAnimation => {
+            back_off(layout.plugin_no_typing_animation, Pref::NoTypingAnimation)
+        }
         Key::ReactionDigits => back_off(layout.reaction_digits, Pref::ReactionDigits),
         Key::DmSearchSwitcher => back_off(layout.dm_search_switcher, Pref::DmSearchSwitcher),
         Key::Notifications => back_on(prefs.notifications, Pref::Notifications),

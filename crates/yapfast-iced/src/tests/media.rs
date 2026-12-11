@@ -347,6 +347,7 @@ fn an_app_cards_thumbnail_uncovers_opens_and_has_its_menu() {
         cards: vec![Card {
             framed: true,
             color: None,
+            from_embed: false,
             rows: vec![CardRow::Text {
                 text: "Today's map".into(),
                 beside: Some(Beside::Thumbnail(0)),
@@ -884,6 +885,7 @@ fn a_store_button_on_a_bots_message_without_its_app_opens_the_bots_store() {
             cards: vec![Card {
                 framed: false,
                 color: None,
+                from_embed: false,
                 rows: vec![CardRow::Buttons(vec![CardButton {
                     label: String::new(),
                     style: ButtonStyle::Premium,

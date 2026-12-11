@@ -49,7 +49,7 @@ pub fn reacts(ctx: crate::ctx::Ctx<'_>, index: usize) -> Reacts {
     room.map_or(Reacts::None, |room| ctx.state.reacts_in(room))
 }
 
-/// A reaction chip's emoji's size, as Slint's.
+/// A reaction chip's emoji's size, as Discord's.
 const CHIP_EMOJI: f32 = 16.0;
 
 /// A message's reaction chips, on as many lines as the message's width
@@ -95,17 +95,16 @@ pub(super) fn reactions<'a>(
         {
             Pic::square(picture, REACTION_EMOJI as f32).into()
         } else {
-            // Slint's 16 px emoji, centred in the chip's height so a tall
-            // emoji face never reaches its edge.
-            if theme.packaged() {
-                text(reaction.key.as_str())
-                    .size(CHIP_EMOJI)
-                    .line_height(iced::widget::text::LineHeight::Absolute(CHIP_HEIGHT.into()))
-                    .color(theme.text)
-                    .into()
-            } else {
-                text(reaction.key.as_str()).color(theme.text).into()
-            }
+            // 16 px, as Discord's, with every theme: without a size the
+            // emoji took the message text's size and line height, and the
+            // colour emoji font drew it well past the chip's 16 px custom
+            // emoji. Centred in the chip's height so a tall emoji face never
+            // reaches its edge.
+            text(reaction.key.as_str())
+                .size(CHIP_EMOJI)
+                .line_height(iced::widget::text::LineHeight::Absolute(CHIP_HEIGHT.into()))
+                .color(theme.text)
+                .into()
         };
         let count_words = reaction.count.to_string();
         let count_words = ctx.themes.label(
@@ -122,18 +121,11 @@ pub(super) fn reactions<'a>(
         let chip = container(
             row![
                 face,
-                // iced's default size with no theme, as main's; a theme's
-                // chips at Slint's 14 px.
-                {
-                    let count = text(count_words)
-                        .font(theme.font(count_font, BOLD))
-                        .color(count);
-                    if theme.packaged() {
-                        count.size(14)
-                    } else {
-                        count
-                    }
-                }
+                // 14 px, as Discord's count beside its 16 px emoji.
+                text(count_words)
+                    .font(theme.font(count_font, BOLD))
+                    .color(count)
+                    .size(14)
             ]
             // Main's 4 px with no theme; a theme's chips as Slint drew them.
             .spacing(if theme.packaged() { 6 } else { 4 })

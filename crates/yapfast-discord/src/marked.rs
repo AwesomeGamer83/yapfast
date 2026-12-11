@@ -150,6 +150,20 @@ impl MarkedServer {
         }
     }
 
+    /// Whether the server, or a channel or thread in it by id, directly or
+    /// through its category, is muted.
+    pub fn muted_at(&self, channel: &str) -> bool {
+        self.marks.muted
+            || self
+                .server
+                .text_channels
+                .iter()
+                .chain(&self.server.voice_channels)
+                .chain(&self.server.threads)
+                .position(|known| known.id == channel)
+                .is_some_and(|at| self.at(at).muted)
+    }
+
     /// The marks of the channel at `at` in [`ServerMarks::channels`]; the
     /// defaults where a cache from before marks were kept apart has none.
     fn at(&self, at: usize) -> ChannelMarks {

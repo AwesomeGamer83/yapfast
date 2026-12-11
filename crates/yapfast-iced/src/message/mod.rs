@@ -60,8 +60,8 @@ pub(crate) const FILE_CARD_WIDTH: f32 = 432.0;
 const FILE_ICON: u32 = 30;
 /// An embed's padding across, around its text and pictures.
 const EMBED_PADDING: f32 = 4.0 + 12.0 + 16.0;
-/// A custom emoji's picture on a reaction's chip.
-const REACTION_EMOJI: u32 = 18;
+/// A custom emoji's picture on a reaction's chip: 16 px, as Discord's.
+const REACTION_EMOJI: u32 = 16;
 /// A picture's corners in a message.
 pub const PICTURE_RADIUS: f32 = 8.0;
 /// A message's sticker, as Discord draws it whatever size its picture is.
@@ -273,6 +273,28 @@ pub fn message_content<'a>(
     if message.flags & LOADING != 0 {
         content = content.push(thinking(ctx, message));
     }
+    // Gravecord's MessageLoggerEnhanced: what edits replaced, greyed, and
+    // a kept message's mark.
+    if !message.earlier.is_empty() {
+        let mut earlier = column![].spacing(2);
+        for text_was in &message.earlier {
+            earlier = earlier.push(
+                text(text_was.as_str())
+                    .size(theme.type_size("small", 12.0))
+                    .font(theme.font("small", REGULAR))
+                    .color(theme.muted),
+            );
+        }
+        content = content.push(container(earlier).padding(Padding::ZERO.top(2)));
+    }
+    if message.deleted && message.item.starts_with("d:") {
+        content = content.push(
+            text("(deleted)")
+                .size(theme.type_size("small", 10.0))
+                .font(theme.font("small", REGULAR))
+                .color(theme.danger),
+        );
+    }
     if message.edited && message.notice.is_none() && !editing {
         content = content.push(
             text("(edited)")
@@ -280,6 +302,22 @@ pub fn message_content<'a>(
                 .font(theme.font("small", REGULAR))
                 .color(theme.muted),
         );
+    }
+    // Gravecord's Translate: the translation under the text.
+    if let Some(translation) = ctx.state.translations.get(&message.item) {
+        use yapfast_core::application::Translation;
+        let small = theme.type_size("small", 12.0);
+        let (words, note) = match translation {
+            Translation::Asked => (None, "Translating...".to_owned()),
+            Translation::Done { from, text } => (Some(text.as_str()), format!("Translated from {from}")),
+            Translation::Failed(error) => (None, error.clone()),
+        };
+        let mut lines = column![].spacing(2);
+        if let Some(words) = words {
+            lines = lines.push(text(words.to_owned()).size(theme.type_size("body", 15.0)).color(theme.text));
+        }
+        lines = lines.push(text(note).size(small).color(theme.muted));
+        content = content.push(container(lines).padding(Padding::ZERO.top(4)));
     }
     // Invite cards come before the files and the link previews, as in
     // Discord's client.
@@ -357,11 +395,19 @@ pub fn message_content<'a>(
                 .color(ctx.look.theme.muted),
         );
     }
+    let link_previews = ctx.layout.prefs.link_previews.unwrap_or(true);
     for (place, card) in message.cards.iter().enumerate() {
+        if card.from_embed && !link_previews {
+            continue;
+        }
         if let Some(bodies) = look.body.cards.get(place) {
-            content = content.push(crate::components::app_card(
-                ctx, index, message, card, bodies,
-            ));
+            let rendered = crate::components::app_card(ctx, index, message, card, bodies);
+            content = content.push(if card.from_embed && message.can_suppress_embeds {
+                let width = content_width_of(ctx, index);
+                embed::with_suppress(ctx, index, rendered, width)
+            } else {
+                rendered
+            });
         }
     }
     if let Some(failed) = crate::components::bot_failed(ctx, message) {

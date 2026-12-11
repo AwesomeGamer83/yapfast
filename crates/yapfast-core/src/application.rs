@@ -806,6 +806,13 @@ pub struct AppState {
     pub reply_ping: bool,
     /// Tracking parameters come out of the links in sent messages.
     pub strip_tracking: bool,
+    /// Gravecord's Translate: messages' translations, by item, while they
+    /// show under them.
+    pub translations: Arc<HashMap<String, Translation>>,
+    /// Gravecord's ZipPreview: what open `.zip` attachments hold, by address.
+    pub zip_listings: Arc<HashMap<String, ZipListing>>,
+    /// The ClearURLs rules clean them too (Gravecord's ClearURLs plugin).
+    pub clear_urls: bool,
     /// Nameplates aren't fetched or shown, in member lists or on the
     /// account's card.
     pub hide_nameplates: bool,
@@ -2228,6 +2235,9 @@ pub enum Action {
     /// Show the selected room's newest messages again in place of a window
     /// of older ones.
     JumpToPresent,
+    /// Show the selected Discord channel's first messages, as Vencord's
+    /// JumpToTop plugin does: the messages around the oldest possible id.
+    JumpToTop,
     /// Download pictures that show outside the state, such as the emoji
     /// picker's; see [`DiscordCommand::Pictures`].
     LoadPictures(Vec<String>),
@@ -2918,6 +2928,14 @@ pub enum Action {
     },
     /// Take tracking parameters out of links in sent messages.
     StripTracking(bool),
+    /// Clean sent links with the ClearURLs rules too (`clear_urls`).
+    ClearUrls(bool),
+    /// Translate a Discord message, by its item, to English, or, with its
+    /// translation showing, take that away (Gravecord's Translate).
+    Translate(String),
+    /// Open a `.zip` attachment's listing, by its address and size, or
+    /// close it (Gravecord's ZipPreview).
+    ToggleZip { url: String, size: u64 },
     /// Turns nameplates off, or on again.
     HideNameplates(bool),
     /// Leave out messages from people this account blocked, rather than
@@ -4299,6 +4317,7 @@ impl Application {
             }
             Action::Jump(item) => self.jump(item, false),
             Action::JumpInRoom { room, item } => self.jump_in_room(room, item),
+            Action::JumpToTop => self.jump(messages::TOP_ITEM.to_owned(), false),
             Action::JumpToUnread => match self.state.first_unread.clone() {
                 Some(item) => self.jump(item, true),
                 None => vec![],
@@ -5075,6 +5094,22 @@ impl Application {
                 self.state.strip_tracking = strip;
                 vec![]
             }
+            Action::Translate(item) => return self.translate(item),
+            Action::ToggleZip { url, size } => {
+                let listings = Arc::make_mut(&mut self.state.zip_listings);
+                if listings.remove(&url).is_some() || self.state.preview {
+                    return vec![];
+                }
+                listings.insert(url.clone(), ZipListing::Asked);
+                return vec![Effect::Backend(Command::Discord(DiscordCommand::ZipEntries {
+                    url,
+                    size,
+                }))];
+            }
+            Action::ClearUrls(on) => {
+                self.state.clear_urls = on;
+                vec![]
+            }
             Action::HideNameplates(hide) => {
                 self.state.hide_nameplates = hide;
                 vec![]
@@ -5542,6 +5577,27 @@ impl Application {
                     self.state.notice = Some(error);
                 }
             },
+            Event::ZipListed { url, result } => {
+                if self.state.zip_listings.contains_key(&url) {
+                    let listing = match result {
+                        Ok(entries) => ZipListing::Listed(Arc::new(entries)),
+                        Err(error) => ZipListing::Failed(error),
+                    };
+                    Arc::make_mut(&mut self.state.zip_listings).insert(url, listing);
+                }
+            }
+            Event::Translated { item, result } => {
+                if self.state.translations.contains_key(&item) {
+                    let translation = match result {
+                        Ok((from, text)) => Translation::Done {
+                            from: yapfast_discord_language(&from),
+                            text,
+                        },
+                        Err(error) => Translation::Failed(error),
+                    };
+                    Arc::make_mut(&mut self.state.translations).insert(item, translation);
+                }
+            }
             Event::InviteMade { room, result } => {
                 let made = result.is_ok();
                 self.invite_made(room.clone(), result);
@@ -6424,3 +6480,48 @@ impl Application {
 
 #[cfg(test)]
 mod tests;
+
+/// A `.zip` attachment's listing (Gravecord's ZipPreview).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ZipListing {
+    Asked,
+    /// Each file's path and size, sorted by path.
+    Listed(Arc<Vec<(String, u64)>>),
+    Failed(String),
+}
+
+/// A message's translation (Gravecord's Translate).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Translation {
+    Asked,
+    /// The language's name it was in, and the text in English.
+    Done { from: String, text: String },
+    Failed(String),
+}
+
+/// A language's name by Google's code.
+fn yapfast_discord_language(code: &str) -> String {
+    #[cfg(feature = "discord")]
+    return yapfast_discord::translate::language_name(code).to_owned();
+    #[cfg(not(feature = "discord"))]
+    code.to_owned()
+}
+
+impl Application {
+    /// [`Action::Translate`]: asks for a Discord message's translation, or
+    /// takes the one showing away.
+    fn translate(&mut self, item: String) -> Vec<Effect> {
+        if Arc::make_mut(&mut self.state.translations).remove(&item).is_some() {
+            return vec![];
+        }
+        let Some(message) = self.state.messages.iter().find(|message| message.item == item) else {
+            return vec![];
+        };
+        if message.body.trim().is_empty() || !item.starts_with("d:") {
+            return vec![];
+        }
+        let text = message.body.clone();
+        Arc::make_mut(&mut self.state.translations).insert(item.clone(), Translation::Asked);
+        vec![Effect::Backend(Command::Discord(DiscordCommand::Translate { item, text }))]
+    }
+}

@@ -21,6 +21,30 @@ pub enum Sort {
     Relevant,
 }
 
+/// Gravecord's SearchFix (Equicord's `searchFix`, GPL-3.0-or-later): Discord
+/// refuses a search page past offset 5000 ("We dropped the magnifying
+/// glass!"), so such a page is asked for in the opposite order from the
+/// start. Not exact: a page that neither order reaches shows the other
+/// end's first.
+pub static FIX_PAST_LIMIT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// The most offset Discord's search takes.
+pub const MOST_OFFSET: u32 = 5000;
+
+/// The sort and offset a search page is asked for with, after SearchFix.
+pub fn past_limit(sort: Sort, offset: u32) -> (Sort, u32) {
+    if offset <= MOST_OFFSET || !FIX_PAST_LIMIT.load(std::sync::atomic::Ordering::Relaxed) {
+        return (sort, offset);
+    }
+    let flipped = match sort {
+        Sort::Newest => Sort::Oldest,
+        Sort::Oldest => Sort::Newest,
+        Sort::Relevant => Sort::Relevant,
+    };
+    (flipped, 0)
+}
+
 impl Sort {
     /// `sort_by` and `sort_order`, as Discord's client sends them.
     pub fn params(self) -> [(&'static str, String); 2] {
@@ -625,6 +649,17 @@ pub fn snowflake(ms: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn past_5000_search_fix_asks_in_the_other_order_from_the_start() {
+        use std::sync::atomic::Ordering::Relaxed;
+        assert_eq!(past_limit(Sort::Newest, 5025), (Sort::Newest, 5025), "off");
+        FIX_PAST_LIMIT.store(true, Relaxed);
+        assert_eq!(past_limit(Sort::Newest, 5000), (Sort::Newest, 5000));
+        assert_eq!(past_limit(Sort::Newest, 5025), (Sort::Oldest, 0));
+        assert_eq!(past_limit(Sort::Oldest, 9000), (Sort::Newest, 0));
+        FIX_PAST_LIMIT.store(false, Relaxed);
+    }
     use super::*;
     use chrono::{FixedOffset, Utc};
 

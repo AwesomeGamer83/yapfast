@@ -602,6 +602,8 @@ pub struct ChatServer {
     pub pinned: Vec<String>,
     /// The address of its banner, which tops its channel list.
     pub banner: Option<String>,
+    /// Its vanity invite code, which Invite People offers anyone in it.
+    pub vanity: Option<String>,
     /// Verified or partnered, which its name carries a tick for.
     pub verified: bool,
     /// When its paused invites resume, in Unix seconds ([`u64::MAX`] for
@@ -1212,6 +1214,12 @@ pub struct ProfileServer {
     pub channels: usize,
     /// The person's nickname there, when they set one.
     pub nick: Option<String>,
+    /// When they joined it, as profiles say a day, and their two highest
+    /// named roles there with how many more, as far as Yapfast knows:
+    /// what Gravecord's BetterMutualServers shows.
+    pub joined: Option<String>,
+    pub roles: Vec<ProfileRole>,
+    pub more_roles: usize,
 }
 
 /// A friend a profile's person shares with this account.
@@ -2144,6 +2152,9 @@ pub struct Card {
     /// The RGB colour of a container's accent bar.
     pub color: Option<u32>,
     pub rows: Vec<CardRow>,
+    /// Came from a `type: "components"` link-preview embed rather than top-level
+    /// message components.
+    pub from_embed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2292,6 +2303,9 @@ pub struct ChatMessage {
     pub own: bool,
     pub edited: bool,
     pub deleted: bool,
+    /// Gravecord's MessageLoggerEnhanced: the texts edits replaced, oldest
+    /// first.
+    pub earlier: Vec<String>,
     /// From someone this account blocked: it shows collapsed until asked for.
     pub blocked: bool,
     /// From someone this account ignored: it shows collapsed until revealed.
@@ -3684,6 +3698,12 @@ pub enum DiscordCommand {
         flags: u64,
         follow: Vec<(String, u64)>,
     },
+    /// List what a `.zip` attachment of `size` bytes holds (Gravecord's
+    /// ZipPreview); [`Event::ZipListed`] follows.
+    ZipEntries { url: String, size: u64 },
+    /// Translate a message's text, by its item, to English (Gravecord's
+    /// Translate); [`Event::Translated`] follows.
+    Translate { item: String, text: String },
     /// Make an invite to a Discord server's channel, by its room id, that
     /// lasts `max_age` seconds, 0 for good, and works `max_uses` times, 0
     /// for any number; [`Event::InviteMade`] follows.
@@ -5505,6 +5525,18 @@ pub enum Event {
     ServerPincodeSent {
         server: String,
         result: Result<(), String>,
+    },
+    /// What a `.zip` attachment holds, by its address: each file's path and
+    /// size; or why it couldn't be read.
+    ZipListed {
+        url: String,
+        result: Result<Vec<(String, u64)>, String>,
+    },
+    /// A message's translation, by its item: the language it was in and the
+    /// text; or why there's none.
+    Translated {
+        item: String,
+        result: Result<(String, String), String>,
     },
     /// The code of the invite [`DiscordCommand::CreateInvite`] made to a
     /// channel, by its room id, or why Discord made none.

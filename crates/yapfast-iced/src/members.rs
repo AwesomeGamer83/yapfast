@@ -71,6 +71,9 @@ pub struct Roster {
     pub scroll: crate::sync::Scroll,
     /// The header's toggle hid the list.
     pub hidden: bool,
+    /// The header's toggle opened the list in a window too narrow to show
+    /// it by itself, such as a portrait monitor (#560).
+    pub narrow_open: bool,
     /// A collapsed theme strip expands while the pointer is over it.
     pub collapsed_open: bool,
     /// The width the list had as its edge was pressed, while it's dragged.
@@ -468,6 +471,7 @@ impl Roster {
             activity_for: (std::sync::Arc::from([]), None),
             scroll: crate::sync::Scroll::new(height),
             hidden: false,
+            narrow_open: false,
             collapsed_open: false,
             drag: None,
             tile_spot: Default::default(),
@@ -975,7 +979,16 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             Task::none()
         }
         Event::Toggle => {
-            app.roster.hidden = !app.roster.hidden;
+            // A narrow window hides the list by itself, so the button
+            // opens it there on request, and closes it again.
+            if app.window.width < crate::header::MEMBERS_MIN_WINDOW {
+                let shown = crate::header::members_shown(app);
+                app.roster.hidden = shown;
+                app.roster.narrow_open = !shown;
+            } else {
+                app.roster.hidden = !app.roster.hidden;
+                app.roster.narrow_open = false;
+            }
             // Hidden, the list lets its lines and pictures go.
             Task::batch([app.sync(), app.ask()])
         }

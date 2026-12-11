@@ -175,6 +175,12 @@ pub struct OpenChannel {
     /// Messages deleted while the channel is open. A page asked for before
     /// Discord deleted one can still carry it, and mustn't bring it back.
     deleted: HashSet<u64>,
+    /// MessageLoggerEnhanced: messages kept after Discord deleted them, and
+    /// the texts edits replaced, by snowflake.
+    pub(super) logged: HashMap<u64, Logged>,
+    /// Logs whatever the switch says, as a test has it.
+    #[cfg(test)]
+    pub(super) log_always: bool,
     /// This account's reactions on their way to Discord, by message and
     /// emoji: another click on one waits for it, as Discord's client does,
     /// so a burst of clicks can't race.
@@ -272,6 +278,9 @@ impl OpenChannel {
             pending: Vec::new(),
             sent: HashSet::new(),
             deleted: HashSet::new(),
+            logged: HashMap::new(),
+            #[cfg(test)]
+            log_always: false,
             reacting: Arc::default(),
             loading_earlier: false,
             loading_later: false,
@@ -691,6 +700,14 @@ impl OpenChannel {
 
     /// Applies a gateway event; returns whether the shown messages changed.
     pub fn live(&mut self, event: &Live) -> bool {
+        #[cfg(test)]
+        let logs = self.log_always;
+        #[cfg(not(test))]
+        let logs = yapfast_discord::message_log::KEEP.load(std::sync::atomic::Ordering::Relaxed);
+        if logs && self.log(event)
+        {
+            return true;
+        }
         if let Live::Deleted { channel, id } = event
             && *channel == self.channel
         {
@@ -720,6 +737,39 @@ impl OpenChannel {
         let changed = discord.names_version() != self.rendered_with.names;
         self.dirty |= changed;
         changed
+    }
+
+    /// MessageLoggerEnhanced: notes an edit's earlier text, or keeps a
+    /// deleted message, marked; whether that was all the event did.
+    fn log(&mut self, event: &Live) -> bool {
+        match event {
+            Live::Updated(message) if message.channel_id == self.channel => {
+                if let Some(known) = self.message(message.order())
+                    && known.content != message.content
+                    && !known.content.is_empty()
+                {
+                    let earlier = known.content.clone();
+                    let edits = &mut self.logged.entry(message.order()).or_default().earlier;
+                    edits.push(earlier);
+                    if edits.len() > yapfast_discord::message_log::MOST_EDITS {
+                        edits.remove(0);
+                    }
+                }
+                false
+            }
+            Live::Deleted { channel, id } if *channel == self.channel => {
+                let order = id.parse().unwrap_or_default();
+                if self.message(order).is_none() {
+                    return false;
+                }
+                self.deleted.insert(order);
+                self.logged.entry(order).or_default().deleted = true;
+                self.rendered.remove(&order);
+                self.dirty = true;
+                true
+            }
+            _ => false,
+        }
     }
 
     fn apply_live(&mut self, event: &Live) -> bool {
@@ -1685,6 +1735,13 @@ impl OpenChannel {
         let mut rows = Vec::with_capacity(self.shown.messages.len() + pending.len());
         let mut kept = std::mem::take(&mut self.rendered);
         for (order, message) in &self.shown.messages {
+            // A message MessageLoggerEnhanced kept goes as Discord's client
+            // would have it where the plugin ignores the channel.
+            if self.logged.get(order).is_some_and(|logged| logged.deleted)
+                && server.as_ref().is_some_and(|server| server.muted_at(&self.channel))
+            {
+                continue;
+            }
             // Its row's id, written out only for a row made anew.
             let (prefix, key) = match &message.nonce {
                 Some(nonce) if self.sent.contains(nonce) => ("n:", nonce),
@@ -1807,6 +1864,11 @@ impl OpenChannel {
                 .name(&self.guild, user)
                 .unwrap_or_else(|| fallback.to_owned())
         };
+        // MessageLoggerEnhanced leaves muted servers and categories alone.
+        let logged = self
+            .logged
+            .get(&message.order())
+            .filter(|_| !server.is_some_and(|server| server.muted_at(&self.channel)));
         let own = message.author_id == me;
         let author = name(&message.author_id, &message.author);
         let marks = server.map(|server| &*server.marks);
@@ -1939,6 +2001,7 @@ impl OpenChannel {
         // or delete.
         let shared = !message.ephemeral;
         let has_embeds = !message.embeds.is_empty()
+            || message.components.iter().any(|card| card.from_embed)
             || message
                 .attachments
                 .iter()
@@ -1946,7 +2009,7 @@ impl OpenChannel {
         // Discord's client offers to remove embeds only from a message that
         // keeps something else: its text, stickers, components or a poll.
         let keeps_more = !message.content.is_empty()
-            || !message.components.is_empty()
+            || message.components.iter().any(|card| !card.from_embed)
             || message.poll.is_some()
             || message
                 .attachments
@@ -2010,7 +2073,8 @@ impl OpenChannel {
             timestamp,
             own,
             edited: message.edited,
-            deleted: false,
+            deleted: logged.is_some_and(|logged| logged.deleted),
+            earlier: logged.map(|logged| logged.earlier.clone()).unwrap_or_default(),
             blocked: snapshot.blocked.contains(&message.author_id),
             ignored: snapshot.ignored.contains(&message.author_id),
             mentions_me: message.highlights_me(me, marks),
@@ -2309,4 +2373,11 @@ fn change(messages: &mut BTreeMap<u64, Message>, channel: &str, event: &Live) ->
         }
         _ => None,
     }
+}
+
+/// What MessageLoggerEnhanced kept of a message.
+#[derive(Debug, Default)]
+pub(super) struct Logged {
+    pub(super) deleted: bool,
+    pub(super) earlier: Vec<String>,
 }

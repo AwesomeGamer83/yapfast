@@ -124,6 +124,8 @@ pub struct InviteDialog {
     pub link: Option<String>,
     pub making: bool,
     pub error: Option<String>,
+    /// The link is the server's vanity one, which can't be remade (#614).
+    pub vanity: bool,
 }
 
 impl Application {
@@ -204,7 +206,9 @@ impl Application {
         if listed.contains(&MenuChoice::MarkRead) {
             choices.push(MenuChoice::MarkRead);
         }
-        if self.state.discord_online && self.invite_channel(id).is_some() {
+        if self.state.discord_online
+            && (self.invite_channel(id).is_some() || self.vanity_link(id).is_some())
+        {
             choices.push(MenuChoice::Invite);
         }
         // Discord takes changes only while it's connected.
@@ -781,11 +785,41 @@ impl Application {
             .cloned()
     }
 
+    /// A Discord server's vanity link, `https://discord.gg/<code>`.
+    fn vanity_link(&self, server: &str) -> Option<String> {
+        let code = self
+            .state
+            .servers
+            .iter()
+            .find(|known| known.discord && known.id == server)?
+            .vanity
+            .as_deref()?;
+        Some(format!("https://discord.gg/{code}"))
+    }
+
     pub(super) fn open_invite(&mut self, place: String) -> Vec<Effect> {
         if !self.menu_choices(&place).contains(&MenuChoice::Invite) {
             return vec![];
         }
         let Some(room) = self.invite_channel(&place) else {
+            // Without leave to make links, a server's vanity link is the
+            // one Discord's Invite People shows (#614).
+            let Some(link) = self.vanity_link(&place) else {
+                return vec![];
+            };
+            let server = self.state.servers.iter().find(|server| server.id == place);
+            self.state.invite = Some(InviteDialog {
+                server: server.map(|server| server.name.clone()).unwrap_or_default(),
+                room: String::new(),
+                channel: String::new(),
+                voice: false,
+                max_age: 0,
+                max_uses: 0,
+                link: Some(link),
+                making: false,
+                error: None,
+                vanity: true,
+            });
             return vec![];
         };
         let listed = self.state.rooms.iter().find(|known| known.id == room);
@@ -804,6 +838,7 @@ impl Application {
             link: None,
             making: false,
             error: None,
+            vanity: false,
         });
         self.make_invite(FIRST_INVITE.0, FIRST_INVITE.1)
     }
@@ -816,7 +851,7 @@ impl Application {
             .state
             .invite
             .as_mut()
-            .filter(|invite| !invite.making && offered)
+            .filter(|invite| !invite.making && !invite.vanity && offered)
         else {
             return vec![];
         };

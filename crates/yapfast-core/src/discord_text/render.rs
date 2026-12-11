@@ -493,15 +493,35 @@ pub(super) fn hits_in(
         .collect()
 }
 
-/// The custom emoji in a message's text and reactions.
+/// The custom emoji in a message's text, embeds and reactions.
 pub(super) fn custom_emoji(message: &Message) -> Vec<CustomEmoji> {
     let mut found = emoji_in(&message.content);
-    for card in &message.components {
-        for text in card.texts().chain(card.rows.iter().flat_map(button_emoji)) {
-            for emoji in emoji_in(text) {
-                if !found.iter().any(|known| known.id == emoji.id) {
-                    found.push(emoji);
-                }
+    // Bots' cards write custom emoji in their titles, text and fields as
+    // messages do; without their pictures they showed as `:name:` (#614).
+    let embed_texts = message.embeds.iter().flat_map(|embed| {
+        [&embed.title, &embed.description, &embed.footer]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .chain(
+                embed
+                    .fields
+                    .iter()
+                    .flat_map(|field| [field.name.as_str(), field.value.as_str()]),
+            )
+    });
+    let card_texts = message
+        .components
+        .iter()
+        .flat_map(|card| card.texts().chain(card.rows.iter().flat_map(button_emoji)));
+    for text in embed_texts.chain(card_texts) {
+        // Most text has none: skip the search without a '<'.
+        if !text.contains('<') {
+            continue;
+        }
+        for emoji in emoji_in(text) {
+            if !found.iter().any(|known| known.id == emoji.id) {
+                found.push(emoji);
             }
         }
     }
@@ -808,7 +828,18 @@ pub(super) fn chat_profile(
                     .servers
                     .iter()
                     .find(|server| server.id == mutual.id)?;
+                let mut named = server.named_roles(&discord.roles(&server.id, &profile.user_id));
+                let more_roles = named.len().saturating_sub(2);
+                named.truncate(2);
                 Some(ProfileServer {
+                    joined: discord
+                        .joined_at(&server.id, &profile.user_id)
+                        .map(|ms| crate::clock::profile_day(ms / 1000)),
+                    roles: named
+                        .into_iter()
+                        .map(|(name, color)| ProfileRole { name, color })
+                        .collect(),
+                    more_roles,
                     id: discord::server_id(&server.id),
                     name: server.name.clone(),
                     icon: server.icon.clone(),
@@ -938,6 +969,7 @@ pub(super) fn chat_card(
     Card {
         framed: card.framed,
         color: card.color,
+        from_embed: card.from_embed,
         rows: card
             .rows
             .iter()

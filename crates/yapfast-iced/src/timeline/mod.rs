@@ -385,6 +385,8 @@ pub enum Event {
     /// The banner's Mark as read.
     MarkRead,
     JumpPresent,
+    /// Gravecord's JumpToTop: the channel's first messages.
+    JumpTop,
     JumpFaded(String),
     /// A spoiler's cover over a message's attachment was clicked: the
     /// message by its item, the attachment's index.
@@ -476,6 +478,10 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
         Event::JumpPresent => {
             app.timeline.latest_due = true;
             app.client.dispatch(Action::JumpToPresent);
+            app.sync()
+        }
+        Event::JumpTop => {
+            app.client.dispatch(Action::JumpToTop);
             app.sync()
         }
         Event::JumpFaded(item) => {

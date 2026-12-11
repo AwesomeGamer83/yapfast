@@ -972,17 +972,29 @@ pub fn parse(value: &Value) -> Option<Message> {
         })
         .collect();
     let mut content = shown["content"].as_str().unwrap_or_default().to_owned();
-    let embeds = if shown["flags"].as_u64().unwrap_or_default() & SUPPRESS_EMBEDS == 0 {
-        embed::parse(&shown["embeds"])
-    } else {
+    let suppress_embeds = shown["flags"].as_u64().unwrap_or_default() & SUPPRESS_EMBEDS != 0;
+    let embeds = if suppress_embeds {
         embed::parse(&Value::Null)
+    } else {
+        embed::parse(&shown["embeds"])
     };
     if embeds.hides.iter().any(|link| link == content.trim()) {
         content.clear();
     }
     // A message of components alone shows its files only where its
     // components place them.
-    let components = components::parse(&shown["components"]);
+    let mut components = components::parse(&shown["components"]);
+    if !suppress_embeds {
+        for embed in shown["embeds"].as_array().into_iter().flatten() {
+            if embed["type"].as_str() == Some("components") {
+                if embed["components"].is_array() {
+                    components.append(&embed["components"], true);
+                } else if embed["component"].is_object() {
+                    components.append(&Value::Array(vec![embed["component"].clone()]), true);
+                }
+            }
+        }
+    }
     let mut attachments =
         if shown["flags"].as_u64().unwrap_or_default() & components::IS_COMPONENTS_V2 == 0 {
             attachments
@@ -1021,7 +1033,12 @@ pub fn parse(value: &Value) -> Option<Message> {
             description: None,
         });
     }
-    attachments.extend(components.media);
+    attachments.extend(components.media.into_iter().map(|mut media| {
+        if media.from_embed {
+            media.spoiler |= spoiled;
+        }
+        media
+    }));
     Some(Message {
         id: value["id"].as_str()?.into(),
         channel_id: value["channel_id"].as_str().unwrap_or_default().into(),
@@ -1842,7 +1859,18 @@ impl Names {
         };
         let known = self.saw(id);
         let mut learned = false;
-        if let Some(name) = ready::display_name(user) {
+        // Partial user objects (presences, some mentions and members) leave
+        // `global_name` out. Only a user object that carries it, a name or
+        // null, says what the display name is; one without it would put the
+        // username in place of a display name learned before, and chat, the
+        // DM list and member lists would show the username from then on. The
+        // username stands in only for someone not known by any name yet.
+        let name = match user.get("global_name") {
+            Some(_) => ready::display_name(user),
+            None if self.users.contains_key(&id) => None,
+            None => user["username"].as_str(),
+        };
+        if let Some(name) = name {
             learned |= changed(&mut self.users, id, Some(name.to_owned()));
         }
         if let Some(username) = user["username"].as_str() {
@@ -1915,10 +1943,17 @@ impl Names {
         };
         self.saw(user);
         let key = (guild, user);
-        let nick = member["nick"].as_str().map(str::to_owned);
-        let mut learned = changed(&mut self.nicknames, key, nick);
-        let avatar = member["avatar"].as_str().map(str::to_owned);
-        learned |= changed(&mut self.member_avatars, key, avatar);
+        let mut learned = false;
+        // A member object that leaves `nick` or `avatar` out says nothing of
+        // them; null takes them away.
+        if let Some(nick) = member.get("nick") {
+            let nick = nick.as_str().filter(|nick| !nick.is_empty());
+            learned |= changed(&mut self.nicknames, key, nick.map(str::to_owned));
+        }
+        if let Some(avatar) = member.get("avatar") {
+            let avatar = avatar.as_str().map(str::to_owned);
+            learned |= changed(&mut self.member_avatars, key, avatar);
+        }
         // Some member objects leave the roles out.
         if let Some(roles) = member["roles"].as_array() {
             let roles: Arc<[String]> = roles
@@ -3449,6 +3484,35 @@ mod tests {
     }
 
     #[test]
+    fn a_partial_user_keeps_the_display_name() {
+        let mut names = Names::default();
+        // Someone first seen without a display name goes by their username.
+        names.learn_user(&json!({"id": "2", "username": "ann"}));
+        assert_eq!(names.name("", "2"), Some("ann"));
+        names.learn_user(&json!({"id": "2", "username": "ann", "global_name": "Ann"}));
+        assert_eq!(names.name("", "2"), Some("Ann"));
+        // A presence or mention without `global_name` leaves it.
+        names.learn_user(&json!({"id": "2", "username": "ann"}));
+        assert_eq!(names.name("", "2"), Some("Ann"));
+        // Null says they took it away.
+        names.learn_user(&json!({"id": "2", "username": "ann", "global_name": null}));
+        assert_eq!(names.name("", "2"), Some("ann"));
+    }
+
+    #[test]
+    fn a_partial_member_keeps_the_nickname() {
+        let mut names = Names::default();
+        let ann = json!({"id": "2", "username": "ann", "global_name": "Ann"});
+        names.learn_member("10", &json!({"user": ann, "nick": "Annie"}));
+        assert_eq!(names.name("10", "2"), Some("Annie"));
+        // A member object without `nick`, as some updates send, keeps it.
+        names.learn_member("10", &json!({"user_id": "2", "roles": []}));
+        assert_eq!(names.name("10", "2"), Some("Annie"));
+        names.learn_member("10", &json!({"user_id": "2", "nick": null}));
+        assert_eq!(names.name("10", "2"), Some("Ann"));
+    }
+
+    #[test]
     fn reads_iso_times() {
         assert_eq!(iso_ms("2026-10-06T14:05:00+00:00"), Some(1_791_295_500_000));
         assert_eq!(iso_ms("2026-10-06T14:05:00.25Z"), Some(1_791_295_500_250));
@@ -4029,5 +4093,111 @@ mod tests {
             Reply::quoting(&original),
             Reply::Message { content, .. } if content == "<:AMkiss:123> and <a:party:7>"
         ));
+    }
+
+    #[test]
+    fn component_embeds_parse_as_embed_cards_and_respect_suppression_and_spoilers() {
+        let embed = json!({
+            "type": "components",
+            "url": "https://www.oginstagram.com/reel/DgtpzXKAnrs/",
+            "components": [{
+                "type": 17,
+                "accent_color": 16711785,
+                "components": [
+                    {
+                        "type": 9,
+                        "components": [{"type": 10, "content": "**udn.com**\n[@myudn](https://www.instagram.com/myudn/)"}],
+                        "accessory": {
+                            "type": 11,
+                            "media": {
+                                "url": "https://www.oginstagram.com/offload/avatar",
+                                "proxy_url": "https://images-ext-1.discordapp.net/external/a/https/www.oginstagram.com/offload/avatar",
+                                "width": 150,
+                                "height": 150,
+                            },
+                        },
+                    },
+                    {
+                        "type": 12,
+                        "items": [{
+                            "media": {
+                                "url": "https://www.oginstagram.com/offload/1",
+                                "proxy_url": "https://images-ext-1.discordapp.net/external/b/https/www.oginstagram.com/offload/1",
+                                "width": 720,
+                                "height": 1280,
+                                "content_type": "video/mp4",
+                            },
+                        }],
+                    },
+                    {
+                        "type": 9,
+                        "components": [{"type": 10, "content": "-# OGInstagram"}],
+                        "accessory": {
+                            "type": 2,
+                            "style": 5,
+                            "url": "https://www.instagram.com/reel/DgtpzXKAnrs/",
+                            "label": "Instagram",
+                        },
+                    },
+                ],
+            }],
+        });
+
+        let message = parse(&json!({
+            "id": "1300000000000000020",
+            "channel_id": "11",
+            "type": 0,
+            "content": "https://www.oginstagram.com/reel/DgtpzXKAnrs/",
+            "author": {"id": "1", "username": "ermiana"},
+            "embeds": [embed],
+        }))
+        .unwrap();
+        assert_eq!(message.components.len(), 1);
+        assert!(message.components[0].framed);
+        assert!(message.components[0].from_embed);
+        assert_eq!(message.components[0].color, Some(16711785));
+        assert_eq!(message.components[0].rows.len(), 3);
+        assert_eq!(message.attachments.len(), 2);
+        assert!(
+            message
+                .attachments
+                .iter()
+                .all(|a| a.from_embed && !a.spoiler)
+        );
+        assert!(
+            message.attachments[0]
+                .url
+                .starts_with("https://images-ext-1.discordapp.net/")
+        );
+        assert_eq!(
+            message.attachments[1].video_url.as_deref(),
+            Some(
+                "https://images-ext-1.discordapp.net/external/b/https/www.oginstagram.com/offload/1"
+            )
+        );
+
+        let spoiled = parse(&json!({
+            "id": "1300000000000000021",
+            "channel_id": "11",
+            "type": 0,
+            "content": "||https://www.oginstagram.com/reel/DgtpzXKAnrs/||",
+            "author": {"id": "1", "username": "ermiana"},
+            "embeds": [embed],
+        }))
+        .unwrap();
+        assert!(spoiled.attachments.iter().all(|a| a.spoiler));
+
+        let suppressed = parse(&json!({
+            "id": "1300000000000000022",
+            "channel_id": "11",
+            "type": 0,
+            "flags": SUPPRESS_EMBEDS,
+            "content": "https://www.oginstagram.com/reel/DgtpzXKAnrs/",
+            "author": {"id": "1", "username": "ermiana"},
+            "embeds": [embed],
+        }))
+        .unwrap();
+        assert!(suppressed.components.is_empty());
+        assert!(suppressed.attachments.is_empty());
     }
 }

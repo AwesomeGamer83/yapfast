@@ -53,6 +53,10 @@ pub mod keybinds;
 pub mod layout_file;
 pub mod leveling;
 pub mod links;
+#[cfg(feature = "discord")]
+pub mod clear_urls;
+#[cfg(feature = "discord")]
+pub mod open_in_app;
 pub mod logging;
 #[cfg(feature = "discord")]
 mod lottie;

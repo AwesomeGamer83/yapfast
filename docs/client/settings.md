@@ -177,7 +177,7 @@ place leads to the page and no further.
   field's, which opens the picker for it); chat actions wait while a dialog takes keys,
   and all built-ins rest while recording.
 - Messages: a message preview using the chosen clock and text size, then
-  three cards. Display: link previews (hidden ones leave "A card, hidden
+  four cards. Display: link previews (hidden ones leave "A card, hidden
   while link previews are off." where a card was the whole message),
   Discord's Show user avatars (`display_compact_avatars`, off), which
   only Compact uses, so in Default it rests on with Discord's note saying
@@ -187,6 +187,8 @@ place leads to the page and no further.
   mentioning those replied to and tracking taken out of links. Shortcuts:
   peeking at channels, number keys for quick reactions and the DM list's
   box opening the quick switcher.
+  Plugins: Gravecord's plugins built in, each off unless turned on or
+  brought over from Gravecord (see [Plugins](../plugins.md)).
 - Language & Time (`pages/language_time.rs`), after Discord's page of that
   name: English is the only language in the list. Time format offers Auto,
   12-hour and 24-hour as three choices in a row, as Discord's does, with

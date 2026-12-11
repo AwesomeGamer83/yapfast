@@ -813,6 +813,11 @@ impl App {
             }
             Message::Profile(event) => self.profile_event(event),
             Message::Friends(event) => crate::friends::update(self, event),
+            Message::ToggleZip(url, size) => {
+                self.client
+                    .dispatch(yapfast_core::application::Action::ToggleZip { url, size });
+                self.sync()
+            }
             Message::Reactions(event) => {
                 let mut cx = crate::ctx::cx!(self);
                 self.reactions.update(event, &mut cx)

@@ -23,7 +23,7 @@ default = ["discord"]
 # Matrix: sign-in, encrypted rooms and MatrixRTC voice.
 matrix = ["dep:keyring", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:matrix-rtc-livekit", "dep:matrix-rtc-core", "dep:matrix-rtc-media", "dep:mime", "dep:url"]
 # Discord through the account linked on this device; see docs/discord/README.md.
-discord = ["dep:yapfast-discord", "dep:rand", "dep:base64", "dep:nnnoiseless", "dep:df", "dep:ndarray", "dep:x264-src", "dep:ffmpeg-src", "dep:thorvg-sys"]
+discord = ["dep:yapfast-discord", "dep:rand", "dep:base64", "dep:nnnoiseless", "dep:df", "dep:ndarray", "dep:x264-src", "dep:ffmpeg-src", "dep:thorvg-sys", "dep:regex", "dep:url"]
 # Sample states other crates' tests start from, such as a Discord server
 # whose member menu they check; and meters that open no microphone, so the
 # window's tests never read the one of whoever runs them.
@@ -101,6 +101,9 @@ tracing-subscriber.workspace = true
 thorvg-sys = { version = "0.4", default-features = false, features = ["vendored", "lottie", "threads"], optional = true }
 uuid.workspace = true
 url = { workspace = true, optional = true }
+# Gravecord's ClearURLs plugin: the ClearURLs project's rules are regexes.
+# Already built for other crates.
+regex = { version = "1", optional = true }
 # Levels the voice in LiveKit's calls, and sends the camera from pooled
 # buffers, through Yapfast's patch to its WebRTC bindings.
 webrtc-sys = "=0.3.35"

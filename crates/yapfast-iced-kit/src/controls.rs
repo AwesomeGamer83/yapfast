@@ -1200,6 +1200,10 @@ impl<'a, M: Clone + 'a> IconButton<'a, M> {
     }
 }
 
+/// Gravecord's Declutter, its Remove button tooltips: icon buttons show no
+/// tooltip.
+pub static NO_TOOLTIPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl<'a, M: Clone + 'a> From<IconButton<'a, M>> for Element<'a, M> {
     fn from(icon_button: IconButton<'a, M>) -> Self {
         let IconButton {
@@ -1281,7 +1285,7 @@ impl<'a, M: Clone + 'a> From<IconButton<'a, M>> for Element<'a, M> {
         } else {
             shown
         };
-        if label.is_empty() {
+        if label.is_empty() || NO_TOOLTIPS.load(std::sync::atomic::Ordering::Relaxed) {
             return shown;
         }
         let side = if below {

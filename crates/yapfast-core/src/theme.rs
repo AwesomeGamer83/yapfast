@@ -781,6 +781,33 @@ const GRAPHITE: Theme = Theme {
     avatar: rgb(0x878b94),
 };
 
+/// Discord's pitch-black Midnight appearance: every surface true black, as
+/// OLED screens show it, with the faintest lifts for fields, menus and
+/// hovered rows, and Graphite's blurple and status colours.
+const PITCH_BLACK: Theme = Theme {
+    rail: rgb(0x000000),
+    sidebar: rgb(0x000000),
+    panel: rgb(0x000000),
+    chat: rgb(0x000000),
+    stage: rgb(0x000000),
+    raised: rgb(0x0f0f11),
+    field: rgb(0x111113),
+    sunken: rgb(0x000000),
+    hover: rgb(0x121214),
+    active: rgb(0x1c1c1f),
+    row_hover: rgb(0x0b0b0c),
+    line: rgb(0x1a1a1d),
+    edge: rgb(0x000000),
+    outline: rgb(0x222226),
+    outline_chat: rgb(0x1a1a1d),
+    outline_field: rgb(0x222226),
+    button_default: rgb(0x1c1c1f),
+    button_default_hover: rgb(0x26262a),
+    reply_spine: rgb(0x2e2e33),
+    tooltip: rgb(0x111113),
+    ..GRAPHITE
+};
+
 /// Near-black surfaces with the blurple accent and status colours of Graphite.
 const VOID: Theme = Theme {
     rail: rgb(0x080809),
@@ -1054,7 +1081,7 @@ pub const YAP_BUILT_IN: BuiltIn = BuiltIn {
 
 /// The built-in themes, ordered by family and then by display name, with Yap first.
 /// See docs/themes.md for palette credits.
-pub const BUILT_IN: [BuiltIn; 21] = [
+pub const BUILT_IN: [BuiltIn; 22] = [
     YAP_BUILT_IN,
     BuiltIn {
         id: "bonfire",
@@ -1085,6 +1112,12 @@ pub const BUILT_IN: [BuiltIn; 21] = [
         name: "Void",
         family: "Yapfast",
         theme: VOID,
+    },
+    BuiltIn {
+        id: "pitch-black",
+        name: "Pitch Black",
+        family: "Yapfast",
+        theme: PITCH_BLACK,
     },
     BuiltIn {
         id: "catppuccin-frappe",

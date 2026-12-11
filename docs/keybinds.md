@@ -31,6 +31,8 @@ still work there, just like the account buttons.
 | Upload a file | Ctrl+Shift+U |
 | Copy channel link | Ctrl+Shift+L |
 | Previous / next server (including DM home) | Ctrl+Alt+Up / Down |
+| Previous / next channel or DM in the sidebar | Alt+Up / Down |
+| Previous / next unread, unmuted channel | Alt+Shift+Up / Down |
 | Create or join a server | Ctrl+Shift+N |
 | Go to current call | Ctrl+Alt+Shift+V |
 | Answer incoming call | Ctrl+Enter |
@@ -44,9 +46,11 @@ physical letter key with a non-Latin layout.
 The list also includes the existing quick switcher (Ctrl+K), search
 (Ctrl+F and Ctrl+Shift+F), history (Alt+Left/Right), GIF picker
 (Ctrl+G in the composer), typing to focus the composer, and message
-navigation. Alt+Up in the composer still enters the messages; P pins or
-unpins the focused message when permitted. Channel navigation, keyboard
-drag and drop, and speech shortcuts are not provided by these bindings.
+navigation. Shift+Tab in the composer enters the messages, since Alt+Up
+switches channel as Discord's does; P pins or unpins the focused message
+when permitted. Channel navigation skips voice and locked channels.
+Keyboard drag and drop and speech shortcuts are not provided by these
+bindings.
 
 ## In settings
 
@@ -60,7 +64,8 @@ but stops watching it; `enabled` is kept with the binding in `layout.json`,
 and older bindings without the field remain enabled.
 The actions offered are Discord's Push to Talk
 (Normal), Push to Mute, Toggle Mute, Toggle Deafen and Toggle VAD (push to
-talk or voice activity). Push to Talk does something only in push to talk,
+talk or voice activity), and Toggle Screen Share from Gravecord's
+InstantScreenshare. Push to Talk does something only in push to talk,
 as in Discord, and is watched only then.
 
 Settings → Voice & video records the push-to-talk keybind, as Discord's page
@@ -124,7 +129,8 @@ keybinds change.
 Push to talk and push to mute set `yapfast_core::push_to_talk`'s atomics
 from that thread, so the microphone never waits on the window. Toggles go to
 the window's event loop and run as its mute and deafen buttons do, sounds
-included; Toggle VAD changes the Voice page's input mode.
+included; Toggle VAD changes the Voice page's input mode. Toggle Screen
+Share opens the call's Share picker, or stops sharing while live.
 
 ## Hearing keys in other apps
 

@@ -144,6 +144,10 @@ pub struct Server {
     pub icon: Option<String>,
     /// The address of its banner, if it has one.
     pub banner: Option<String>,
+    /// Its vanity invite code (`discord.gg/<code>`), if it has one: anyone
+    /// in it may hand that out, as Discord's Invite People does (#614).
+    #[serde(default)]
+    pub vanity: Option<String>,
     /// The tag its members can wear, if it offers one.
     #[serde(default)]
     pub tag: Option<crate::message::Tag>,
@@ -1781,6 +1785,12 @@ fn apply_guild_properties(server: &mut Server, guild: &Value) {
     server.name = name;
     server.icon = icon;
     server.banner = banner;
+    if let Some(vanity) = guild
+        .get("vanity_url_code")
+        .or_else(|| guild["properties"].get("vanity_url_code"))
+    {
+        server.vanity = vanity.as_str().filter(|code| !code.is_empty()).map(str::to_owned);
+    }
     if owner_id.is_some() {
         server.owner_id = owner_id;
     }
@@ -1883,6 +1893,11 @@ pub fn server(guild: &Value) -> Option<Server> {
         name,
         icon,
         banner,
+        vanity: guild["vanity_url_code"]
+            .as_str()
+            .or_else(|| guild["properties"]["vanity_url_code"].as_str())
+            .filter(|code| !code.is_empty())
+            .map(str::to_owned),
         member_count: guild["member_count"].as_u64(),
         owner_id,
         premium_tier: u8::try_from(premium_tier).unwrap_or(u8::MAX),

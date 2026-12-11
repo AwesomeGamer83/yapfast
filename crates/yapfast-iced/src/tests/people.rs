@@ -573,6 +573,9 @@ fn the_full_profiles_tabs_and_dates_are_discords() {
                 members: None,
                 channels: 2,
                 nick: None,
+                joined: None,
+                roles: Vec::new(),
+                more_roles: 0,
             }],
             friends: vec![ProfileFriend {
                 id: "7".into(),

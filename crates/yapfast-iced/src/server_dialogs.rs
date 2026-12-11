@@ -515,10 +515,33 @@ impl<'a> View<'a> {
                 format!("Invite friends to {}", invite.server),
                 message(Event::CloseInvite),
             ),
-            form::note(theme, format!("They'll land in {place}.")),
+            form::note(
+                theme,
+                if invite.vanity {
+                    "The server's own link, which doesn't expire.".to_owned()
+                } else {
+                    format!("They'll land in {place}.")
+                },
+            ),
             form::heading(theme, "INVITE LINK"),
             link_box.into(),
         ];
+        // A vanity link can't be remade: only Done.
+        if invite.vanity {
+            body.push(buttons([action(
+                theme,
+                "Done",
+                Kind::Primary,
+                Some(message(Event::CloseInvite)),
+            )
+            .into()]));
+            return Some(crate::theme_art::framed_dialog(
+                self.cx,
+                body,
+                WIDE,
+                message(Event::CloseInvite),
+            ));
+        }
         if invite.link.is_some() {
             body.push(form::note(
                 theme,

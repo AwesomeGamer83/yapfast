@@ -1189,3 +1189,95 @@ fn a_folders_menu_changes_its_servers_together_and_lists_them() {
         Navigation::Server(SERVER.into())
     );
 }
+
+/// Gravecord's Translate: with its switch on, a Discord message's menu
+/// offers Translate after Copy text, which asks for the message in English
+/// and shows the answer under it; again, it's Hide translation.
+#[test]
+fn translate_in_a_messages_menu_shows_the_english_under_it() {
+    use std::sync::Arc;
+    use yapfast_core::chat::{ChatMessage, Event};
+    let (mut app, _folder) = discord_server(0, |_, _| {});
+    app.client
+        .dispatch(Action::Navigate(Navigation::Server(SERVER.into())));
+    app.client.dispatch(Action::SelectRoom(GENERAL.into()));
+    super::change(&mut app, |state| {
+        state.messages = Arc::new(vec![Arc::new(ChatMessage {
+            item: "d:7".into(),
+            author: "Sam".into(),
+            body: "Bonjour".into(),
+            timestamp: 1,
+            ..Default::default()
+        })]);
+    });
+    let _ = crate::menus::open_menu(&mut app, 0, Point::new(400.0, 300.0));
+    assert!(!rows(&app).iter().any(|(label, ..)| label == "Translate"), "off");
+    app.win.menu = None;
+    app.layout.plugin_translate = true;
+    let _ = crate::menus::open_menu(&mut app, 0, Point::new(400.0, 300.0));
+    let at = rows(&app)
+        .iter()
+        .position(|(label, ..)| label == "Translate")
+        .expect("offered");
+    let _ = crate::menus::choose(&mut app, at);
+    assert!(shows(&app, "Translating..."));
+    app.client.apply(Event::Translated {
+        item: "d:7".into(),
+        result: Ok(("fr".into(), "Hello".into())),
+    });
+    let _ = app.sync();
+    assert!(shows(&app, "Hello") && shows(&app, "Translated from French"));
+    let _ = crate::menus::open_menu(&mut app, 0, Point::new(400.0, 300.0));
+    assert!(rows(&app).iter().any(|(label, ..)| label == "Hide translation"));
+}
+
+/// Gravecord's ZipPreview: with its switch on, a `.zip` file's card offers
+/// Show contents, which asks for its listing once and shows its files.
+#[test]
+fn a_zip_files_card_lists_what_it_holds() {
+    use std::sync::Arc;
+    use yapfast_core::chat::{Attachment, ChatMessage, Event};
+    let (mut app, _folder) = discord_server(0, |_, _| {});
+    app.client
+        .dispatch(Action::Navigate(Navigation::Server(SERVER.into())));
+    app.client.dispatch(Action::SelectRoom(GENERAL.into()));
+    let url = "https://cdn.discordapp.com/attachments/1/2/pack.zip";
+    super::change(&mut app, |state| {
+        state.messages = Arc::new(vec![Arc::new(ChatMessage {
+            item: "d:8".into(),
+            author: "Sam".into(),
+            timestamp: 1,
+            attachments: vec![Attachment {
+                name: "pack.zip".into(),
+                size: Some(4096),
+                image: false,
+                dimensions: None,
+                preview: None,
+                preview_failed: false,
+                placement: yapfast_core::chat::Placement::Message,
+                from_embed: false,
+                gif: None,
+                spoiler: false,
+                video: false,
+                audio: false,
+                url: Some(url.into()),
+                description: None,
+            }],
+            ..Default::default()
+        })]);
+    });
+    assert!(shows(&app, "pack.zip"));
+    app.layout.plugin_zip_preview = true;
+    let _ = app.update(Message::ToggleZip(url.into(), 4096));
+    assert_eq!(
+        app.client.state().zip_listings.get(url),
+        Some(&yapfast_core::application::ZipListing::Asked)
+    );
+    assert!(shows(&app, "Reading the archive..."));
+    app.client.apply(Event::ZipListed {
+        url: url.into(),
+        result: Ok(vec![("maps/one.bsp".into(), 1536)]),
+    });
+    let _ = app.sync();
+    assert!(shows(&app, "maps/one.bsp") && shows(&app, "1.5 KB"));
+}

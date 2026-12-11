@@ -74,6 +74,7 @@ mod frame;
 use yapfast_iced_kit::frames;
 mod friends;
 mod graphics;
+mod gravecord;
 mod header;
 use yapfast_iced_kit::icons;
 mod image_viewer;
@@ -258,7 +259,22 @@ pub fn run(
     video::install();
     frames::install();
     fonts::install(TWEMOJI);
+    // Gravecord's settings, once, before the layout is read; never into a
+    // preview or a test server's account.
+    if !options.preview && yapfast_core::yapfast_discord::client::test_server().is_none() {
+        gravecord::import_once(&root);
+    }
     let saved = layout::Layout::read(&root);
+    {
+        use std::sync::atomic::Ordering::Relaxed;
+        typing::STILL.store(saved.plugin_no_typing_animation, Relaxed);
+        browser::IN_APP.store(saved.plugin_open_in_app, Relaxed);
+        paint::COLOR_SIGHTED.store(saved.plugin_color_sighted, Relaxed);
+        yapfast_iced_kit::controls::NO_TOOLTIPS.store(saved.plugin_no_button_tooltips, Relaxed);
+        yapfast_core::yapfast_discord::search::FIX_PAST_LIMIT.store(saved.plugin_search_fix, Relaxed);
+        yapfast_core::yapfast_discord::clips::AS_CLIPS.store(saved.plugin_clip_upload, Relaxed);
+        yapfast_core::yapfast_discord::message_log::KEEP.store(saved.plugin_message_logger, Relaxed);
+    }
     // The network settings before the client connects anywhere.
     saved.network.apply_at_start();
     iced::advanced::graphics::text::cosmic_text::set_window_font_smoothing(

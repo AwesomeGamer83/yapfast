@@ -10,8 +10,11 @@ use tokio::{
 
 use super::{Snapshot, member_lists::MemberLists, tracker::Tracker};
 
-/// Snapshots go out at most this often.
-const PUBLISH_GAP: Duration = Duration::from_millis(100);
+/// Snapshots go out at most this often. Each one makes the window build its
+/// view again, so a busy account's background traffic (unread counts,
+/// presences in other servers) costs a rebuild per snapshot. Messages in the
+/// open channel don't wait for this: they come as live events.
+const PUBLISH_GAP: Duration = Duration::from_millis(250);
 
 pub(super) struct Publisher {
     snapshots: watch::Sender<Arc<Snapshot>>,

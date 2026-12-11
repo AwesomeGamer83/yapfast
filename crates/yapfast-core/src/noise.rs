@@ -56,6 +56,10 @@ const FULL: f32 = 100.0;
 /// processing.
 pub const DEFAULT_SENSITIVITY: f32 = -60.0;
 
+/// The quietest the sensitivity slider goes, in dBFS: Discord's -100, where
+/// the gate opens for any sound the microphone makes.
+pub const QUIETEST_SENSITIVITY: i32 = -100;
+
 static SUPPRESSOR: AtomicU8 = AtomicU8::new(0);
 static LIMIT: AtomicU32 = AtomicU32::new(Strength::Medium.limit().to_bits());
 static SENSITIVITY: AtomicU32 = AtomicU32::new(DEFAULT_SENSITIVITY.to_bits());

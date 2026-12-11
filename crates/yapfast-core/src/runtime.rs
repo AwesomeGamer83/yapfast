@@ -8,7 +8,13 @@ use tokio::{
     task::{JoinError, JoinHandle},
 };
 
-/// Shared network workers, separate from the client's UI executor.
+/// The shared network worker, separate from the client's UI executor.
+///
+/// One worker: the account's traffic is one gateway socket and a few HTTP
+/// requests, which one thread keeps up with. A second worker only stole
+/// tasks from the first, so every gateway event woke both, about twice the
+/// context switches for the same work. Blocking work still goes to Tokio's
+/// blocking pool, which starts threads only while it has work.
 pub struct BackgroundRuntime {
     runtime: Runtime,
 }
@@ -16,7 +22,7 @@ pub struct BackgroundRuntime {
 impl BackgroundRuntime {
     pub fn new() -> std::io::Result<Self> {
         let runtime = Builder::new_multi_thread()
-            .worker_threads(2)
+            .worker_threads(1)
             .thread_name("yapfast-network")
             .enable_all()
             .build()?;

@@ -3743,6 +3743,46 @@ impl Discord {
         self.api.guild_settings(guild, &body).await
     }
 
+    /// What a `.zip` attachment of `size` bytes holds (Gravecord's
+    /// ZipPreview): its directory, read from its end by ranges.
+    pub async fn zip_entries(&self, url: &str, size: u64) -> Result<Vec<crate::zip_list::ZipEntry>> {
+        use crate::zip_list::{MOST_DIRECTORY, TAIL, directory, entries};
+        let part = |from: u64, to: u64| async move {
+            let mut part = self.api.download_part(url, from, Some(to), size.max(1)).await?;
+            let mut bytes = Vec::new();
+            while let Some(chunk) = futures_util::StreamExt::next(&mut part.chunks).await {
+                bytes.extend_from_slice(&chunk?);
+                if bytes.len() as u64 > MOST_DIRECTORY + TAIL {
+                    bail!("the archive's directory is too large to list");
+                }
+            }
+            anyhow::Ok((part.start, bytes))
+        };
+        let from = size.saturating_sub(TAIL);
+        let (start, tail) = part(from, size).await?;
+        let (offset, length) = directory(&tail, start).context("not a ZIP archive")?;
+        if length > MOST_DIRECTORY {
+            bail!("the archive's directory is too large to list");
+        }
+        // Most directories are in the tail already.
+        if let Some(inside) = offset.checked_sub(start)
+            && let Some(listed) = tail.get(inside as usize..(inside + length) as usize)
+        {
+            return Ok(entries(listed));
+        }
+        let (start, bytes) = part(offset, offset + length).await?;
+        let inside = (offset - start) as usize;
+        let listed = bytes
+            .get(inside..inside + length as usize)
+            .context("Discord sent less of the archive than asked")?;
+        Ok(entries(listed))
+    }
+
+    /// A text translated; see [`Api::translate`].
+    pub async fn translate(&self, text: &str, target: &str) -> Result<(String, String)> {
+        self.api.translate(text, target).await
+    }
+
     /// Makes an invite to a server's channel; its code. See
     /// [`Api::create_invite`].
     pub async fn create_invite(

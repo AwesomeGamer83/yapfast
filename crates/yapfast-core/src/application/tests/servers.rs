@@ -872,3 +872,28 @@ fn server_privacy_reads_saves_and_reverts_on_failure() {
     app.dispatch(Action::CloseServerPrivacy);
     assert!(app.state.server_privacy.is_none());
 }
+
+/// Without leave to make links, a server with a vanity link still offers
+/// Invite People, as Discord's does, and the dialog holds that link (#614).
+#[test]
+#[cfg(feature = "discord")]
+fn a_vanity_link_is_offered_without_leave_to_make_links() {
+    use MenuChoice::*;
+    let mut app = discord_server();
+    assert!(!app.header_choices("discord:10").contains(&Invite));
+    change_server(&mut app, |server| server.vanity = Some("lounge".into()));
+    assert!(app.header_choices("discord:10").contains(&Invite));
+    assert!(
+        app.dispatch(Action::OpenInvite("discord:10".into()))
+            .is_empty(),
+        "nothing to ask Discord for"
+    );
+    let invite = app.state.invite.as_ref().expect("the dialog");
+    assert!(invite.vanity);
+    assert_eq!(invite.link.as_deref(), Some("https://discord.gg/lounge"));
+    assert!(
+        app.dispatch(Action::MakeInvite { max_age: 0, max_uses: 0 })
+            .is_empty(),
+        "a vanity link isn't remade"
+    );
+}

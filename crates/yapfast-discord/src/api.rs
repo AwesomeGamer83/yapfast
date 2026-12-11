@@ -172,6 +172,8 @@ pub struct User {
 pub struct Upload {
     pub filename: String,
     pub uploaded_filename: String,
+    /// A clip's fields, when it went up as one (Gravecord's ClipUpload).
+    pub clip: Option<serde_json::Map<String, Value>>,
 }
 
 /// The most files one message can carry.
@@ -952,7 +954,7 @@ impl Api {
     /// Uploads a file to Discord's storage, as the official client does
     /// before sending a message with it.
     pub async fn upload(&self, channel: &str, filename: &str, data: Vec<u8>) -> Result<Upload> {
-        self.upload_body(channel, filename, data.len() as u64, data.into())
+        self.upload_body(channel, filename, data.len() as u64, data.into(), None)
             .await
     }
 
@@ -968,17 +970,36 @@ impl Api {
         let file = tokio::fs::File::open(path)
             .await
             .with_context(|| format!("Yapfast could not open {filename}."))?;
-        if file.metadata().await?.len() != size {
+        let metadata = file.metadata().await?;
+        if metadata.len() != size {
             bail!("{filename} changed size. Attach it again to send it.");
         }
+        // Gravecord's ClipUpload: an MP4 goes up as a clip, its metadata
+        // box after its bytes when it has none.
+        let clip = crate::clips::sends_as_clip(filename, size).then(|| {
+            let made = metadata
+                .created()
+                .or_else(|_| metadata.modified())
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |since| since.as_millis() as i64);
+            crate::clips::fields(filename, made)
+        });
+        let extra = match &clip {
+            Some(_) if !crate::clips::has_metadata(path, size).unwrap_or(true) => {
+                Some(crate::clips::metadata_box())
+            }
+            _ => None,
+        };
+        let sent = size + extra.as_ref().map_or(0, |extra| extra.len() as u64);
         let body = if size == 0 {
             reqwest::Body::from(Vec::new())
         } else {
             reqwest::Body::wrap_stream(futures_util::stream::try_unfold(
-                (file, size, progress),
-                |(mut file, remaining, progress)| async move {
+                (file, size, progress, extra),
+                |(mut file, remaining, progress, mut extra)| async move {
                     if remaining == 0 {
-                        return Ok(None);
+                        return Ok(extra.take().map(|extra| (extra, (file, 0, progress, None))));
                     }
                     let mut chunk = vec![0; remaining.min(64 * 1024) as usize];
                     let read = file.read(&mut chunk).await?;
@@ -987,11 +1008,11 @@ impl Api {
                     }
                     chunk.truncate(read);
                     progress(read as u64);
-                    Ok(Some((chunk, (file, remaining - read as u64, progress))))
+                    Ok(Some((chunk, (file, remaining - read as u64, progress, extra))))
                 },
             ))
         };
-        self.upload_body(channel, filename, size, body).await
+        self.upload_body(channel, filename, sent, body, clip).await
     }
 
     async fn upload_body(
@@ -1000,14 +1021,19 @@ impl Api {
         filename: &str,
         size: u64,
         data: reqwest::Body,
+        clip: Option<serde_json::Map<String, Value>>,
     ) -> Result<Upload> {
         let path = format!("/channels/{channel}/attachments");
-        let body = json!({"files": [{
+        let mut body = json!({"files": [{
             "id": "0",
             "filename": filename,
             "file_size": size,
             "is_clip": false,
         }]});
+        if let (Some(clip), Some(file)) = (&clip, body["files"][0].as_object_mut()) {
+            file.extend(clip.clone());
+            file.insert("original_content_type".into(), json!("video/mp4"));
+        }
         let answer = self
             .json(with_json(self.request(Method::POST, &path), &body))
             .await?;
@@ -1033,6 +1059,7 @@ impl Api {
         Ok(Upload {
             filename: filename.to_owned(),
             uploaded_filename: uploaded_filename.to_owned(),
+            clip,
         })
     }
 
@@ -1418,6 +1445,7 @@ impl Api {
         offset: u32,
         attempts: u32,
     ) -> Result<Searched> {
+        let (sort, offset) = search::past_limit(sort, offset);
         let mut query = String::new();
         for (name, value) in params.iter().chain(&sort.params()) {
             let _ = write!(query, "{name}={}&", encode(value));
@@ -2738,6 +2766,17 @@ impl Api {
         self.read_file(url, limit).await
     }
 
+    /// Gravecord's Translate: `text` in `target` by Google Translate, with
+    /// the language Google found; a plain request, without the account's
+    /// token or cookies.
+    pub async fn translate(&self, text: &str, target: &str) -> Result<(String, String)> {
+        let body = self
+            .read_file(&crate::translate::url(target, text), crate::translate::ANSWER_LIMIT)
+            .await?;
+        let body: Value = serde_json::from_slice(&body).context("Google's answer")?;
+        Ok(crate::translate::answer(&body))
+    }
+
     /// Downloads a file without checking where it is from.
     async fn read_file(&self, url: &str, limit: usize) -> Result<Vec<u8>> {
         let mut response = self.get_file(url).await?;
@@ -3240,11 +3279,15 @@ pub(crate) fn attachments(uploads: &[Upload]) -> Value {
         .iter()
         .enumerate()
         .map(|(index, upload)| {
-            json!({
+            let mut attachment = json!({
                 "id": index.to_string(),
                 "filename": upload.filename,
                 "uploaded_filename": upload.uploaded_filename,
-            })
+            });
+            if let (Some(clip), Some(fields)) = (&upload.clip, attachment.as_object_mut()) {
+                fields.extend(clip.clone());
+            }
+            attachment
         })
         .collect()
 }
@@ -3436,6 +3479,7 @@ mod tests {
         let upload = super::Upload {
             filename: "crash.png".into(),
             uploaded_filename: "uploads/1/crash.png".into(),
+            clip: None,
         };
         assert_eq!(
             super::post_body("Crash", 4320, &["7".into()], "It closes.", &[upload]),

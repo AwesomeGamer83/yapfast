@@ -74,7 +74,7 @@ pub enum Event {
     Menu(Point),
     /// Up in an empty composer: edit the last message.
     UpFromEmpty,
-    /// Alt+Up: into the messages, to step through them.
+    /// Shift+Tab: into the messages, to step through them.
     UpToMessages,
     /// Ctrl+V in a field that takes files (`Field::pastes`): the app looks
     /// at the clipboard first, and pastes text itself.
@@ -1448,14 +1448,22 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
                     (Some(key::Named::Tab), _) if self.tabs => {
                         return publish(shell, Event::Tab(modifiers.shift()));
                     }
+                    // Shift+Tab: back into the messages, as Alt+Up was;
+                    // Alt+Up and Down go on to the window, which switches
+                    // channel with them as Discord does.
+                    (Some(key::Named::Tab), _)
+                        if *modifiers == keyboard::Modifiers::SHIFT && !self.single =>
+                    {
+                        return publish(shell, Event::UpToMessages);
+                    }
                     (Some(key::Named::Tab), _) => return,
                     (Some(key::Named::Backspace), _) if self.tabs && inner.editor.is_empty() => {
                         return publish(shell, Event::BackFromEmpty);
                     }
-                    (Some(key::Named::ArrowUp), _)
-                        if *modifiers == keyboard::Modifiers::ALT && !self.single =>
+                    (Some(key::Named::ArrowUp | key::Named::ArrowDown), _)
+                        if modifiers.alt() && !modifiers.control() && !self.single =>
                     {
-                        return publish(shell, Event::UpToMessages);
+                        return;
                     }
                     (_, Some('v')) if command && !modifiers.alt() && self.pastes => {
                         return publish(shell, Event::Paste);

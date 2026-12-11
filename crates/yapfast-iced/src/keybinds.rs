@@ -189,6 +189,19 @@ fn toggled(app: &mut App, action: Action) -> Task<Message> {
             app.requests.push(Request::Changed(Pref::Keybinds));
             Task::none()
         }
+        // InstantScreenshare's keybind: live, it stops; else Share's picker
+        // opens, as the call's button does.
+        Action::ToggleScreenShare => {
+            let state = app.client.state();
+            let event = if state.voice.sharing.is_some() {
+                crate::call::Event::StopSharing
+            } else if crate::call::stage::can_share(app.ctx()) {
+                crate::call::Event::Open(crate::call::Popup::Share)
+            } else {
+                return Task::none();
+            };
+            crate::call::update(app, event)
+        }
         Action::Unassigned | Action::PushToTalk | Action::PushToMute => Task::none(),
     }
 }

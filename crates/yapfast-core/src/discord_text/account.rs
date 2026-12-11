@@ -1379,6 +1379,49 @@ pub(super) fn command(
         });
         return None;
     }
+    if let Command::Discord(DiscordCommand::ZipEntries { url, size }) = command {
+        match discord {
+            Ok(discord) => {
+                let (discord, events) = (discord.clone(), events.clone());
+                tokio::spawn(async move {
+                    let result = discord
+                        .zip_entries(&url, size)
+                        .await
+                        .map(|entries| entries.into_iter().map(|entry| (entry.path, entry.size)).collect())
+                        .map_err(|error| {
+                            tracing::warn!(error = format!("{error:#}"), "could not list a ZIP");
+                            "Couldn't read this ZIP.".to_owned()
+                        });
+                    let _ = events.send(Event::ZipListed { url, result });
+                });
+            }
+            Err(error) => {
+                let _ = events.send(Event::ZipListed { url, result: Err(error.to_owned()) });
+            }
+        }
+        return None;
+    }
+    if let Command::Discord(DiscordCommand::Translate { item, text }) = command {
+        match discord {
+            Ok(discord) => {
+                let (discord, events) = (discord.clone(), events.clone());
+                tokio::spawn(async move {
+                    let result = discord.translate(&text, "en").await.map_err(|error| {
+                        tracing::warn!(error = format!("{error:#}"), "could not translate");
+                        "Translation failed due to an error.".to_owned()
+                    });
+                    let _ = events.send(Event::Translated { item, result });
+                });
+            }
+            Err(error) => {
+                let _ = events.send(Event::Translated {
+                    item,
+                    result: Err(error.to_owned()),
+                });
+            }
+        }
+        return None;
+    }
     if let Command::Discord(DiscordCommand::CreateInvite {
         room,
         max_age,

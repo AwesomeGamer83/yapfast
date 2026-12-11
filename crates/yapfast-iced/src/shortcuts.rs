@@ -36,6 +36,13 @@ pub enum Shortcut {
     StartCall,
     PreviousServer,
     NextServer,
+    /// Alt+Up and Alt+Down: the sidebar's channel before or after the open
+    /// one, as Discord's client goes (#611).
+    PreviousChannel,
+    NextChannel,
+    /// Alt+Shift+Up and Alt+Shift+Down: the unread one before or after it.
+    PreviousUnread,
+    NextUnread,
 }
 
 #[derive(Deserialize)]
@@ -78,9 +85,13 @@ fn deserialize_modifiers<'de, D: serde::Deserializer<'de>>(
         CtrlShift,
         CtrlAlt,
         CtrlAltShift,
+        Alt,
+        AltShift,
     }
     let ctrl = Modifiers::CTRL;
     Ok(match Chord::deserialize(deserializer)? {
+        Chord::Alt => Modifiers::ALT,
+        Chord::AltShift => Modifiers::ALT | Modifiers::SHIFT,
         Chord::Ctrl => ctrl,
         Chord::CtrlShift => ctrl | Modifiers::SHIFT,
         Chord::CtrlAlt => ctrl | Modifiers::ALT,
@@ -184,7 +195,9 @@ pub fn heard(
 
 /// Exact modifiers keep AltGr, text editing and larger chords separate.
 pub fn pressed(key: &Key, physical: key::Physical, modifiers: Modifiers) -> Option<Shortcut> {
-    if !modifiers.control() || modifiers.logo() {
+    // Every built-in holds Ctrl or Alt; the Alt ones take only arrows, so
+    // AltGr's characters (Ctrl+Alt on Windows) never meet them.
+    if !(modifiers.control() || modifiers.alt()) || modifiers.logo() {
         return None;
     }
     let latin = key
@@ -295,8 +308,40 @@ pub fn update(app: &mut App, shortcut: Shortcut) -> Task<Message> {
                 None => crate::rail::update(app, crate::rail::Event::Home),
             }
         }
+        PreviousChannel | NextChannel | PreviousUnread | NextUnread => {
+            let forward = matches!(shortcut, NextChannel | NextUnread);
+            let unread = matches!(shortcut, PreviousUnread | NextUnread);
+            match next_channel(&app.sidebar.rows, forward, unread) {
+                Some(id) => crate::sidebar::update(app, crate::sidebar::Event::Select(id)),
+                None => Task::none(),
+            }
+        }
         _ => Task::none(),
     }
+}
+
+/// The id of the sidebar's text channel or DM after the open one
+/// (orward) or before it, skipping voice and locked channels; with
+/// unread, the next unread one that isn't muted. None past either end.
+/// Walks the rows in place: nothing is collected.
+fn next_channel(rows: &[crate::sidebar::SideRow], forward: bool, unread: bool) -> Option<String> {
+    use crate::sidebar::{Room, SideRow};
+    fn room(row: &SideRow) -> Option<&Room> {
+        match row {
+            SideRow::Room(room) if !room.voice && !room.locked => Some(room),
+            _ => None,
+        }
+    }
+    let wanted = |candidate: &&Room| !unread || (candidate.unread && !candidate.muted);
+    let open = rows.iter().position(|row| room(row).is_some_and(|room| room.selected));
+    let found = if forward {
+        let from = open.map_or(0, |at| at + 1);
+        rows[from..].iter().filter_map(room).find(wanted)
+    } else {
+        let to = open.unwrap_or(rows.len());
+        rows[..to].iter().rev().filter_map(room).find(wanted)
+    };
+    found.map(|room| room.id.clone())
 }
 
 #[cfg(test)]

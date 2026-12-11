@@ -3018,8 +3018,9 @@ fn a_search_finds_a_default_shortcut_and_opens_keybinds_at_it() {
     });
     let settings = app.win.settings.get().expect("still open");
     assert_eq!(settings.section(), Section::Keybinds);
-    // Navigation is the second group, and the shortcut its fourth.
-    assert_eq!(settings.found, Some(Found::Shortcut(Some(1), 3)));
+    // Navigation is the second group, and the shortcut its sixth, after
+    // the server, channel and unread channel rows.
+    assert_eq!(settings.found, Some(Found::Shortcut(Some(1), 5)));
     assert!(shows(&app, "Custom keybinds") && shows(&app, "Edit Message"));
 }
 
@@ -3085,4 +3086,22 @@ fn themes_settings_are_found_and_reset_like_the_others() {
     });
     assert!(!app.layout.theme_transitions);
     assert_eq!(stored(&folder)["theme_transitions"], false);
+}
+
+/// Gravecord's plugins have their switches on Messages' Plugins card, off
+/// until turned on, and a switch keeps its choice in the layout.
+#[test]
+fn the_plugins_card_lists_gravecords_plugins_and_keeps_their_switches() {
+    let (mut app, _folder) = preview();
+    open(&mut app, Section::Messages);
+    for name in ["Plugins", "Jump to Top", "ClearURLs", "No typing animation", "Open in app", "Color sighted", "Search past 5000", "No button tooltips", "Hide Active Now", "Translate", "ZIP preview", "Send videos as clips", "Keep deleted messages", "Better mutual servers"] {
+        assert!(shows(&app, name), "{name}");
+    }
+    assert!(!app.layout.plugin_jump_to_top, "off until turned on");
+    interact(&mut app, |ui| {
+        ui.click("Jump to Top").expect("its row");
+    });
+    assert!(app.layout.plugin_jump_to_top, "a click on the row turns it on");
+    let _ = app.update(crate::app::settings(Event::Search("clearurls".into())));
+    assert!(shows(&app, "ClearURLs"), "found by the search");
 }

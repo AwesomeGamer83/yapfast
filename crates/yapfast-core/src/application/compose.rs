@@ -298,11 +298,17 @@ impl Application {
     /// `kept` are mentioned too, after the room's own candidates, so a name
     /// both know goes to the room's.
     fn outgoing_body(&self, room: &str, text: &str, kept: Vec<Candidate>) -> String {
-        let text = if self.state.strip_tracking {
+        let mut text = if self.state.strip_tracking {
             crate::links::without_tracking(text)
         } else {
             std::borrow::Cow::Borrowed(text)
         };
+        #[cfg(feature = "discord")]
+        if self.state.clear_urls
+            && let std::borrow::Cow::Owned(clean) = crate::clear_urls::clean(&text)
+        {
+            text = std::borrow::Cow::Owned(clean);
+        }
         if self.state.preview {
             return text.into_owned();
         }

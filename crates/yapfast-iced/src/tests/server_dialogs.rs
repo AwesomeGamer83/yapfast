@@ -50,6 +50,7 @@ fn the_invite_dialog_shows_its_link_and_how_long_it_lasts() {
         link: None,
         making: true,
         error: None,
+        vanity: false,
     };
     let show =
         |app: &mut App, invite: InviteDialog| change(app, |state| state.invite = Some(invite));

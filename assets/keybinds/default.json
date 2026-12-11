@@ -7,6 +7,10 @@
     { "modifiers": "ctrl", "key": "enter", "action": "answer" },
     { "modifiers": "ctrl_alt", "key": "arrow_up", "action": "previous_server" },
     { "modifiers": "ctrl_alt", "key": "arrow_down", "action": "next_server" },
+    { "modifiers": "alt", "key": "arrow_up", "action": "previous_channel" },
+    { "modifiers": "alt", "key": "arrow_down", "action": "next_channel" },
+    { "modifiers": "alt_shift", "key": "arrow_up", "action": "previous_unread" },
+    { "modifiers": "alt_shift", "key": "arrow_down", "action": "next_unread" },
     { "modifiers": "ctrl", "key": "p", "action": "pins" },
     { "modifiers": "ctrl", "key": "i", "action": "inbox" },
     { "modifiers": "ctrl_shift", "key": "e", "action": "mark_top_inbox" },
@@ -24,7 +28,7 @@
   "groups": [
     {
       "heading": "Messages",
-      "description": "These shortcuts work when focused on a message. Alt + Up from the composer focuses messages.",
+      "description": "These shortcuts work when focused on a message. Shift + Tab from the composer focuses messages.",
       "shortcuts": [
         ["Edit Message", "E"],
         ["Delete Message", "Backspace"],
@@ -43,6 +47,8 @@
       "heading": "Navigation",
       "shortcuts": [
         ["Navigate between servers", "Ctrl + Alt + Up / Down"],
+        ["Navigate between channels", "Alt + Up / Down"],
+        ["Navigate between unread channels", "Alt + Shift + Up / Down"],
         ["Navigate forward and backward in page history", "Alt + Left / Right"],
         ["Navigate to current call", "Ctrl + Shift + Alt + V"],
         ["Toggle QuickSwitcher", "Ctrl + K"],

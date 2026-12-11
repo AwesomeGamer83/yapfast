@@ -783,7 +783,8 @@ fn faces_row<'a>(
 /// Whether the Friends screen is wide enough for the column: narrower,
 /// it isn't drawn, so its cards aren't made, timed or fetched for.
 pub fn active_now_fits(ctx: crate::ctx::Ctx<'_>) -> bool {
-    ctx.look.window.width > WINDOW
+    // Gravecord's EquiTweaks, its Remove activity section.
+    ctx.look.window.width > WINDOW && !ctx.layout.plugin_hide_active_now
 }
 
 fn column_width(ctx: crate::ctx::Ctx<'_>) -> f32 {

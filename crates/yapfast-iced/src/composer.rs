@@ -508,6 +508,7 @@ fn field_event(app: &mut App, which: Writing, event: field::Event) -> Task<Messa
             app.client.dispatch(Action::EditLast);
             crate::edit::take_edit(app)
         }
+        // Shift+Tab; Alt+Up switches channel, as Discord's (#611).
         field::Event::UpToMessages => crate::timeline::keys::step_into_messages(app),
         field::Event::Paste => paste(app, which),
         field::Event::Focus(focused) => {

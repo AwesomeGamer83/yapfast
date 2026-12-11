@@ -35,10 +35,11 @@ fn note<'a>(ink: Color, words: &'a str) -> Element<'a, Message> {
 fn list_row<'a>(
     face: Element<'a, Message>,
     name: &'a str,
-    detail: Option<&'a str>,
+    detail: Option<std::borrow::Cow<'a, str>>,
     inks: &Inks,
     message: Message,
 ) -> Element<'a, Message> {
+    let tall = detail.is_some();
     let mut words = column![
         text(name)
             .size(15)
@@ -50,7 +51,7 @@ fn list_row<'a>(
         words = words.push(text(detail).size(12).color(inks.ink3));
     }
     let hover = inks.hover;
-    let height = if detail.is_some() { 46.0 } else { 40.0 };
+    let height = if tall { 46.0 } else { 40.0 };
     mouse_area(
         button(
             container(
@@ -306,10 +307,30 @@ pub(super) fn tab_page<'a>(
             let mut list = column![];
             for server in &profile.servers {
                 let face = list_face(ctx, server.icon.as_deref(), &server.name, false, None, inks);
+                // Gravecord's BetterMutualServers: the join date and the
+                // two highest roles after the nickname.
+                let detail = if ctx.layout.plugin_better_mutual_servers {
+                    let mut parts: Vec<String> = server.nick.iter().cloned().collect();
+                    if let Some(joined) = &server.joined {
+                        parts.push(format!("Joined {joined}"));
+                    }
+                    if !server.roles.is_empty() {
+                        let mut roles: Vec<&str> =
+                            server.roles.iter().map(|role| role.name.as_str()).collect();
+                        let more = format!("+{}", server.more_roles);
+                        if server.more_roles > 0 {
+                            roles.push(&more);
+                        }
+                        parts.push(roles.join(", "));
+                    }
+                    (!parts.is_empty()).then(|| std::borrow::Cow::Owned(parts.join(" · ")))
+                } else {
+                    server.nick.as_deref().map(std::borrow::Cow::Borrowed)
+                };
                 list = list.push(list_row(
                     face,
                     &server.name,
-                    server.nick.as_deref(),
+                    detail,
                     inks,
                     Message::Profile(Event::Server(server.id.clone())),
                 ));

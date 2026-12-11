@@ -315,7 +315,7 @@ impl Settings {
                 cx.request(Request::Changed(Shown::Keybinds));
             }
             Event::Sensitivity(value, done) => {
-                let decibels = value as i32 - 80;
+                let decibels = value as i32 + yapfast_core::noise::QUIETEST_SENSITIVITY;
                 voice.input_sensitivity = Some(decibels);
                 yapfast_core::noise::set_sensitivity(decibels as f32);
                 if done {
@@ -945,7 +945,7 @@ impl<'a> Page<'a> {
         let decibels = voice
             .input_sensitivity
             .unwrap_or(yapfast_core::noise::DEFAULT_SENSITIVITY as i32)
-            .clamp(-80, 0);
+            .clamp(yapfast_core::noise::QUIETEST_SENSITIVITY, 0);
         // The gate's level and whether it sends, read as they're drawn,
         // twenty times a second: no message, no view.
         let gate = settings.voice.gate.as_ref();
@@ -969,11 +969,12 @@ impl<'a> Page<'a> {
         .font(SEMIBOLD)
         .ink(move || if sending() { live } else { muted });
         let knob = theme.text;
-        let track = iced::widget::slider(0..=80u32, (decibels + 80) as u32, |value| {
+        let quietest = yapfast_core::noise::QUIETEST_SENSITIVITY;
+        let track = iced::widget::slider(0..=(-quietest) as u32, (decibels - quietest) as u32, |value| {
             voice_message(Event::Sensitivity(value, false))
         })
         .on_release(voice_message(Event::Sensitivity(
-            (decibels + 80) as u32,
+            (decibels - quietest) as u32,
             true,
         )))
         .height(18)
@@ -1151,7 +1152,8 @@ fn gate_level(
     inks: GateInks,
 ) {
     use iced::advanced::{Renderer as _, renderer::Quad};
-    let at = |decibels: f32| ((decibels + 80.0) / 80.0).clamp(0.0, 1.0);
+    let quietest = yapfast_core::noise::QUIETEST_SENSITIVITY as f32;
+    let at = |decibels: f32| ((decibels - quietest) / -quietest).clamp(0.0, 1.0);
     let (orange, red, shown) = (at(-18.0), at(-6.0), at(level));
     let bar = iced::Rectangle {
         y: bounds.y + (bounds.height - 8.0) / 2.0,

@@ -212,7 +212,8 @@ pub struct Pictures {
     pub group_fallback_backs: RefCell<HashMap<(u32, u32, u32), Handle>>,
     /// Presence dots, by what they are and their ring's colour, and the
     /// scale they're drawn at.
-    pub marks: RefCell<HashMap<(Mark, u32), Handle>>,
+    /// By the mark, the scale's bits and whether ColorSighted draws it.
+    pub marks: RefCell<HashMap<(Mark, u32, bool), Handle>>,
     /// Emoji for the menu's quick reactions and the reactions' tooltips.
     pub emoji: RefCell<HashMap<(&'static str, u32), Option<Handle>>>,
     /// Moving pictures playing: those the last view didn't show go after
@@ -995,7 +996,8 @@ impl<'a> crate::ctx::Ctx<'a> {
 
     /// A presence dot, drawn once at the window's pixels.
     pub fn mark(self, mark: Mark) -> Option<Handle> {
-        let key = (mark, self.scale.to_bits());
+        let sighted = paint::COLOR_SIGHTED.load(std::sync::atomic::Ordering::Relaxed);
+        let key = (mark, self.scale.to_bits(), sighted);
         if let Some(handle) = self.pictures.marks.borrow().get(&key) {
             return Some(handle.clone());
         }

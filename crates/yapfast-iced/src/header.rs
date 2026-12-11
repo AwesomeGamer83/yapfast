@@ -222,9 +222,9 @@ pub fn members_shown(app: &App) -> bool {
     app.header.members_available
         && !app.roster.hidden
         // As Discord: a window too narrow to keep the conversation a
-        // usable width hides the list (the header's button still opens
-        // it once the window is wider).
-        && app.window.width >= MEMBERS_MIN_WINDOW
+        // usable width hides the list, until the header's button opens
+        // it there.
+        && (app.window.width >= MEMBERS_MIN_WINDOW || app.roster.narrow_open)
         && !crate::thread::aside_shown(app)
         && !crate::search::search_shown(app)
 }
@@ -616,6 +616,20 @@ fn header_buttons<'a>(ctx: crate::ctx::Ctx<'a>) -> Vec<Element<'a, Message>> {
         } else {
             push(Icon::Bell, "Notification settings", Message::Bell, false);
         }
+    }
+    // Gravecord's JumpToTop, in a Discord text channel or DM's header.
+    if ctx.layout.plugin_jump_to_top
+        && ctx.state.shows_text()
+        && ctx.state.selected_room().is_some_and(|room| {
+            room.network == yapfast_core::network::Network::Discord && !room.forum && !room.locked
+        })
+    {
+        push(
+            Icon::ChevronUp,
+            "Jump to Top",
+            Message::Timeline(crate::timeline::Event::JumpTop),
+            false,
+        );
     }
     if header.can_pin {
         push(

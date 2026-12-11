@@ -323,3 +323,34 @@ fn discord_forwards_list_eight_places_opened_lately_that_can_take_them() {
         ]
     );
 }
+
+/// Gravecord's Translate: a Discord message's text is asked for in English
+/// once, its translation kept by item, and asked again it goes away.
+#[test]
+fn translate_asks_once_keeps_the_answer_and_hides_it_again() {
+    use crate::application::Translation;
+    let mut app = connected();
+    app.state.messages = Arc::new(timeline(vec![message("d:5", false)]));
+    let effects = app.dispatch(Action::Translate("d:5".into()));
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::Backend(Command::Discord(DiscordCommand::Translate { item, text }))]
+            if item == "d:5" && text == "Body of d:5"
+    ));
+    assert_eq!(app.state.translations.get("d:5"), Some(&Translation::Asked));
+    app.apply(Event::Translated {
+        item: "d:5".into(),
+        result: Ok(("fr".into(), "Hello".into())),
+    });
+    assert_eq!(
+        app.state.translations.get("d:5"),
+        Some(&Translation::Done { from: "French".into(), text: "Hello".into() })
+    );
+    assert!(app.dispatch(Action::Translate("d:5".into())).is_empty());
+    assert!(app.state.translations.is_empty(), "asked again, it's hidden");
+    app.apply(Event::Translated {
+        item: "d:5".into(),
+        result: Ok(("fr".into(), "late".into())),
+    });
+    assert!(app.state.translations.is_empty(), "a late answer doesn't bring it back");
+}

@@ -773,7 +773,7 @@ speech, DeepFilterNet turns clicks down far less than in pauses; the declicker,
 below, takes out more. Levels are RMS over the block, after gain control and
 at the microphone's volume, so at 0% the gate stays shut and a boosted quiet
 microphone opens it sooner.
-"Input sensitivity in Discord calls" sets it from -80 to 0 dBFS
+"Input sensitivity in Discord calls" sets it from -100 to 0 dBFS
 (`input_sensitivity`); behind its handle, the microphone's level goes from
 green through orange at -18 dBFS to red at -6, with whether the gate is open.
 While the setting shows, Yapfast runs the chosen microphone through a call's

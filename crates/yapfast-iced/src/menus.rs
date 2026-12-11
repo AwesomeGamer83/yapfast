@@ -238,6 +238,8 @@ pub enum MenuAct {
     Reply,
     Forward,
     CopyText,
+    /// Gravecord's Translate: translate the message, or hide its translation.
+    Translate,
     CopySelection,
     EndPoll,
     /// Pin, or unpin.
@@ -623,6 +625,12 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     }
     if !message.body.is_empty() {
         rows.push(row(MenuAct::CopyText, "Copy text", Icon::Copy).shortcut(Shortcut::Char('c')));
+        // Gravecord's Translate, after Copy Text as its menu has it.
+        if app.layout.plugin_translate && message.item.starts_with("d:") {
+            let shown = app.client.state().translations.contains_key(&message.item);
+            let label = if shown { "Hide translation" } else { "Translate" };
+            rows.push(row(MenuAct::Translate, label, Icon::MessageCircle));
+        }
     }
     if crate::timeline::selection::copied_selection(app).is_some() {
         rows.push(row(
@@ -1149,6 +1157,10 @@ pub fn act(
                 .map(|message| message.body.clone())
                 .unwrap_or_default();
             Task::batch([iced::clipboard::write(body), focus])
+        }
+        MenuAct::Translate => {
+            app.client.dispatch(Action::Translate(item));
+            Task::batch([app.sync(), focus])
         }
         MenuAct::CopySelection => match crate::timeline::selection::copied_selection(app) {
             Some(copied) => Task::batch([iced::clipboard::write(copied), focus]),

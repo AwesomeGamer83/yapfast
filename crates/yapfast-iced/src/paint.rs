@@ -23,6 +23,10 @@ use crate::{fonts::TWEMOJI, looks::NameLook};
 /// offline shows no dot (lists of members), the caller leaves it off.
 /// Drawn at `scale` window pixels to the view's unit (the display's scale
 /// times the zoom), to be shown at its 16 units.
+/// Gravecord's ColorSighted (`Layout::plugin_color_sighted`): plain dots.
+pub static COLOR_SIGHTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 pub fn status_dot(
     presence: Presence,
     ring: u32,
@@ -34,6 +38,18 @@ pub fn status_dot(
     let pixels = |units: u32| crate::pictures::window_pixels(units, scale);
     // Each length in the dot's own 16 units, at the canvas's pixels.
     let sx = |units: f32| units * pixels(16) as f32 / 16.0;
+    if COLOR_SIGHTED.load(std::sync::atomic::Ordering::Relaxed) {
+        let ink = match presence {
+            Presence::Online | Presence::Mobile => live,
+            Presence::Idle => 0xf0b232,
+            Presence::DoNotDisturb => 0xf23f43,
+            Presence::Offline => faint,
+        };
+        let mut canvas = Canvas::new(pixels(16), pixels(16));
+        canvas.circle(0.0, 0.0, sx(16.0), ring);
+        canvas.circle(sx(3.0), sx(3.0), sx(10.0), Ink(ink, 1.0));
+        return Some(canvas);
+    }
     if presence == Presence::Mobile {
         let mut canvas = Canvas::new(pixels(16), pixels(21));
         let sy = |units: f32| units * pixels(21) as f32 / 21.0;

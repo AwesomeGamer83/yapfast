@@ -168,6 +168,9 @@ pub enum Action {
     ToggleDeafen,
     /// Switches between push to talk and voice activity.
     ToggleVoiceMode,
+    /// Shares the screen in the call, or stops (InstantScreenshare's
+    /// keybind).
+    ToggleScreenShare,
     /// Does nothing, as a keybind just added; an action from a later
     /// build reads as this, so it's last.
     #[default]
@@ -177,13 +180,14 @@ pub enum Action {
 
 impl Action {
     /// The actions settings offer, in Discord's order.
-    pub const OFFERED: [Action; 6] = [
+    pub const OFFERED: [Action; 7] = [
         Action::Unassigned,
         Action::PushToTalk,
         Action::PushToMute,
         Action::ToggleMute,
         Action::ToggleDeafen,
         Action::ToggleVoiceMode,
+        Action::ToggleScreenShare,
     ];
 
     /// Its name, as Discord's settings give it; the portal shows it.
@@ -195,6 +199,7 @@ impl Action {
             Action::ToggleMute => "Toggle Mute",
             Action::ToggleDeafen => "Toggle Deafen",
             Action::ToggleVoiceMode => "Toggle VAD",
+            Action::ToggleScreenShare => "Toggle Screen Share",
         }
     }
 
@@ -216,6 +221,9 @@ impl Action {
             }
             Action::ToggleVoiceMode => {
                 "Toggle to switch between Push To Talk and Voice Activity mode."
+            }
+            Action::ToggleScreenShare => {
+                "Share your screen in the call you're in, or stop sharing it."
             }
         }
     }

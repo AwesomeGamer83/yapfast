@@ -2,6 +2,11 @@
 
 use super::*;
 
+
+/// What [`Action::JumpToTop`] seeks: the oldest Discord id there can be,
+/// so the messages around it are a channel's first.
+pub(super) const TOP_ITEM: &str = "d:1";
+
 impl Application {
     pub(super) fn react(&mut self, item: String, key: String) -> Vec<Effect> {
         let Some(room) = self.state.room_of(&item).cloned() else {
@@ -813,6 +818,14 @@ impl Application {
     /// timeline has it, else once the messages around it, which the backend
     /// loads in place of the timeline, come.
     pub(super) fn jump(&mut self, item: String, unread: bool) -> Vec<Effect> {
+        // The top of a room isn't one message that can be named: once the
+        // first messages are in, the oldest is.
+        if item == TOP_ITEM
+            && let Some(first) = self.state.messages.first()
+            && self.state.history_start
+        {
+            return self.jump(first.item.clone(), false);
+        }
         self.seeking = Some(Seeking {
             item: item.clone(),
             unread,
@@ -987,9 +1000,15 @@ impl Application {
         if self.focusing {
             return vec![];
         }
-        let Some(seeking) = self.seeking.take() else {
+        let Some(mut seeking) = self.seeking.take() else {
             return vec![];
         };
+        if seeking.item == TOP_ITEM {
+            match self.state.messages.first() {
+                Some(first) => seeking.item = first.item.clone(),
+                None => return vec![],
+            }
+        }
         if self
             .state
             .messages

@@ -1198,6 +1198,7 @@ fn server_rooms(
             .map(|channel| room_id(&server.id, channel)),
         pinned,
         banner: server.banner.clone(),
+        vanity: server.vanity.clone(),
         verified: server.verified,
         // Only those who may Manage Server hear of it, as in Discord's
         // client (its module 347951). The permissions are worked out only

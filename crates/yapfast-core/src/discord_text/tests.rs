@@ -2569,3 +2569,36 @@ fn typing_expires_at_the_earliest_current_deadline_across_rooms() {
     ));
     assert_eq!(channels.typing_deadline, None);
 }
+
+/// Gravecord's MessageLoggerEnhanced: a message deleted while the channel
+/// is open stays, marked, and an edit keeps the text it replaced.
+#[test]
+fn the_message_logger_keeps_deleted_messages_and_earlier_texts() {
+    let mut open = OpenChannel::new("discord:10:11").unwrap();
+    open.log_always = true;
+    open.loaded(
+        Load::Latest,
+        shown(vec![
+            Message { content: "first".into(), ..message("3", None) },
+            message("5", None),
+        ]),
+    );
+    open.edited(Message {
+        content: "second".into(),
+        edited: true,
+        ..message("3", None)
+    });
+    assert!(open.live(&Live::Deleted {
+        channel: "11".into(),
+        id: "3".into()
+    }));
+    let order: Vec<_> = open.shown.messages.keys().copied().collect();
+    assert_eq!(order, [3, 5], "kept");
+    let logged = &open.logged[&3];
+    assert!(logged.deleted);
+    assert_eq!(logged.earlier, ["first"]);
+    assert!(!open.live(&Live::Deleted {
+        channel: "11".into(),
+        id: "99".into()
+    }), "an unknown message isn't kept");
+}

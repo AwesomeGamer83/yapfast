@@ -8,8 +8,17 @@ use std::{
     process::{Command, Stdio},
 };
 
+/// Gravecord's OpenInApp (`Layout::plugin_open_in_app`): links of some
+/// apps open in them.
+pub static IN_APP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Opens `page` in the default browser, and logs why if it couldn't.
 pub fn open(page: &str) {
+    let app = IN_APP
+        .load(std::sync::atomic::Ordering::Relaxed)
+        .then(|| yapfast_core::open_in_app::app_link(page))
+        .flatten();
+    let page = app.as_deref().unwrap_or(page);
     if cfg!(test) || std::env::var("YAPFAST_FRAMEWORK_ISOLATED_DISPLAY").as_deref() == Ok("1") {
         tracing::info!(page, "not opening a page from the test display");
         return;

@@ -117,6 +117,37 @@ pub struct Layout {
     /// With a message's menu open, 1 to 4 add its quick reactions, each
     /// numbered in its corner; off unless turned on.
     pub reaction_digits: bool,
+    /// Gravecord's plugins, built in (`plugins` in Settings' Messages page);
+    /// each off unless turned on, or brought over from Gravecord on.
+    /// JumpToTop: a header button showing the channel's first messages.
+    pub plugin_jump_to_top: bool,
+    /// ClearURLs: the ClearURLs project's rules clean sent links too.
+    pub plugin_clear_urls: bool,
+    /// NoTypingAnimation: the typing dots stand still and ask for no frames.
+    pub plugin_no_typing_animation: bool,
+    /// OpenInApp: Spotify, Steam, Epic, Tidal, Apple Music, VRChat and
+    /// Telegram links open in their apps (`browser::IN_APP`).
+    pub plugin_open_in_app: bool,
+    /// ColorSighted: idle, Do Not Disturb and offline are plain dots of
+    /// their colour, and mobile online is online's (`paint::COLOR_SIGHTED`).
+    pub plugin_color_sighted: bool,
+    /// Declutter's Remove button tooltips (`controls::NO_TOOLTIPS`).
+    pub plugin_no_button_tooltips: bool,
+    /// EquiTweaks' Remove activity section: no Active Now beside friends.
+    pub plugin_hide_active_now: bool,
+    /// SearchFix: search pages past 5000 (`search::FIX_PAST_LIMIT`).
+    pub plugin_search_fix: bool,
+    /// BetterMutualServers: mutual servers show join dates and roles.
+    pub plugin_better_mutual_servers: bool,
+    /// Translate: Translate in a Discord message's menu.
+    pub plugin_translate: bool,
+    /// ZipPreview: a `.zip` attachment's card lists what it holds.
+    pub plugin_zip_preview: bool,
+    /// ClipUpload: MP4 files go out as Discord clips.
+    pub plugin_clip_upload: bool,
+    /// MessageLoggerEnhanced: deleted messages stay, and edits keep what
+    /// they replaced.
+    pub plugin_message_logger: bool,
     /// The DM list's search is Discord's "Find or start a conversation"
     /// button, which opens the quick switcher, instead of a filter; off
     /// unless turned on.
@@ -722,7 +753,7 @@ impl Voice {
         let sensitivity = self
             .input_sensitivity
             .unwrap_or(noise::DEFAULT_SENSITIVITY as i32)
-            .clamp(-80, 0);
+            .clamp(noise::QUIETEST_SENSITIVITY, 0);
         noise::set_sensitivity(sensitivity as f32);
         push_to_talk::set_on(self.input_mode == InputMode::PushToTalk);
         push_to_talk::set_release_delay(
@@ -830,6 +861,7 @@ impl Layout {
             Action::ReplyPing(self.prefs.reply_ping.unwrap_or(true)),
             Action::SetCosmetics(self.prefs.cosmetics()),
             Action::StripTracking(self.prefs.strip_tracking.unwrap_or(true)),
+            Action::ClearUrls(self.plugin_clear_urls),
             Action::HideNameplates(!self.prefs.nameplates.unwrap_or(true)),
         ]
     }

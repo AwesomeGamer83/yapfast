@@ -20,7 +20,10 @@
 //! "Slowmode is enabled.", by a stopwatch, with how often members may send
 //! in its tooltip. A send its wait holds back turns it red for a second.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
+};
 
 use iced::{
     Alignment, Color, Element, Length, Padding, Rectangle, Size, Subscription, Theme,
@@ -319,6 +322,17 @@ pub fn badge<'a>(
     .into()
 }
 
+/// Gravecord's NoTypingAnimation (`Layout::plugin_no_typing_animation`):
+/// every typing indicator's dots stand full and still and ask for no
+/// frames. Set from the layout as the window opens and from Settings.
+pub static STILL: AtomicBool = AtomicBool::new(false);
+
+impl Dots {
+    fn plays(&self) -> bool {
+        self.plays && !STILL.load(Ordering::Relaxed)
+    }
+}
+
 /// Three dots in a row, pulsing in turn while `plays`, as Discord's: each
 /// grows from 80% to full and from a third to full ink and back within
 /// half its 1.2 s, then rests. Each is `dot` across, `gap` from the next,
@@ -409,7 +423,7 @@ impl Widget<Message, Theme, Renderer> for Dots {
     ) {
         // Dots scrolled out of sight (a DM row built past the list's
         // edge) ask for no frames; a scroll that shows them draws again.
-        if self.plays
+        if self.plays()
             && layout.bounds().intersects(viewport)
             && let iced::Event::Window(window::Event::RedrawRequested(now)) = event
         {
@@ -448,7 +462,7 @@ impl Widget<Message, Theme, Renderer> for Dots {
             bounds.x += (bounds.width - self.dots_width()) / 2.0;
         }
         for dot in 0..3 {
-            let full = if self.plays {
+            let full = if self.plays() {
                 pulse(seconds - dot as f32 * LAG)
             } else {
                 1.0

@@ -360,7 +360,13 @@ pub fn file_card<'a>(
 ) -> Element<'a, Message> {
     let theme = ctx.look.theme;
     let (ground, edge) = (theme.sidebar, theme.edge);
-    container(file_row(ctx, item, index, attachment, Icon::File))
+    let mut card = column![file_row(ctx, item, index, attachment, Icon::File)];
+    if let Some(listing) = zipped(ctx, attachment)
+        .and_then(|(url, _)| ctx.state.zip_listings.get(url))
+    {
+        card = card.push(zip_listing(ctx, listing));
+    }
+    container(card)
         .padding(Padding {
             top: 12.0,
             bottom: 12.0,
@@ -404,9 +410,24 @@ pub fn file_row<'a>(
                 .color(theme.muted),
         );
     }
-    row![
+    let open = zipped(ctx, attachment).map(|(url, size)| {
+        let shown = ctx.state.zip_listings.contains_key(url);
+        ctx.look
+            .icon_button(
+                if shown { Icon::ChevronUp } else { Icon::ChevronDown },
+                if shown { "Hide contents" } else { "Show contents" },
+                Message::ToggleZip(url.to_owned(), size),
+            )
+            .size(32.0, 20)
+    });
+    let mut line = row![
         ctx.look.glyph(icon, FILE_ICON, theme.accent),
         container(words).width(Length::Fill).clip(true),
+    ];
+    if let Some(open) = open {
+        line = line.push(open);
+    }
+    line.push(
         ctx.look
             .icon_button(
                 Icon::Download,
@@ -414,8 +435,54 @@ pub fn file_row<'a>(
                 Message::Image(crate::image_viewer::Event::Save(item.to_owned(), index))
             )
             .size(32.0, 20),
-    ]
+    )
     .spacing(12)
     .align_y(Alignment::Center)
     .into()
+}
+
+/// A `.zip` attachment's address and size, when ZipPreview lists it.
+fn zipped<'a>(ctx: crate::ctx::Ctx<'a>, attachment: &'a Attachment) -> Option<(&'a str, u64)> {
+    let zip = attachment.name.to_ascii_lowercase().ends_with(".zip");
+    (ctx.layout.plugin_zip_preview && zip && !attachment.from_embed)
+        .then_some(())
+        .and(Some((attachment.url.as_deref()?, attachment.size?)))
+}
+
+/// What a `.zip` attachment holds, a row per file, under its card.
+fn zip_listing<'a>(
+    ctx: crate::ctx::Ctx<'a>,
+    listing: &'a yapfast_core::application::ZipListing,
+) -> Element<'a, Message> {
+    use yapfast_core::application::ZipListing;
+    let theme = ctx.look.theme;
+    let small = theme.type_size("small", 12.0);
+    let note = |words: String| -> Element<'a, Message> {
+        text(words).size(small).color(theme.muted).into()
+    };
+    let body: Element<'a, Message> = match listing {
+        ZipListing::Asked => note("Reading the archive...".to_owned()),
+        ZipListing::Failed(error) => note(error.clone()),
+        ZipListing::Listed(entries) if entries.is_empty() => note("The archive is empty.".to_owned()),
+        ZipListing::Listed(entries) => {
+            let mut lines = column![].spacing(2);
+            for (path, size) in entries.iter() {
+                lines = lines.push(
+                    row![
+                        text(path.as_str())
+                            .size(small)
+                            .color(theme.text)
+                            .wrapping(text::Wrapping::None)
+                            .width(Length::Fill),
+                        text(yapfast_core::yapfast_discord::zip_list::size_words(*size))
+                            .size(small)
+                            .color(theme.muted),
+                    ]
+                    .spacing(8),
+                );
+            }
+            iced::widget::scrollable(lines).height(Length::Shrink).into()
+        }
+    };
+    container(body).padding(Padding::ZERO.top(8)).max_height(240).into()
 }

@@ -92,6 +92,9 @@ fn a_mutual_servers_card_shows_it_and_goes_there() {
         members: Some(12),
         channels: 4,
         nick: Some("Bobby".into()),
+        joined: None,
+        roles: Vec::new(),
+        more_roles: 0,
     }];
     let _ = app.sync();
     let _ = app.update(Message::Info(Event::Server(id.clone())));
@@ -875,6 +878,9 @@ fn a_mutual_tab_asks_for_what_the_search_and_tab_leave() {
             members: None,
             channels: 0,
             nick: None,
+            joined: None,
+            roles: Vec::new(),
+            more_roles: 0,
         })
         .collect();
     super::change(&mut app, |state| {

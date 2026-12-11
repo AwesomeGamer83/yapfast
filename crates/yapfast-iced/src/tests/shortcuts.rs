@@ -167,3 +167,33 @@ fn recording_does_not_type_into_or_navigate_messages() {
     assert_eq!(app.composer.draft.text(), draft);
     assert!(app.recording_keybind());
 }
+
+/// Alt+Up and Down step through the sidebar's text channels, as Discord's
+/// (#611): never past either end, and never onto a voice channel.
+#[test]
+fn alt_arrows_step_through_the_sidebars_channels() {
+    let (mut app, _folder) = preview();
+    let rooms = |app: &crate::app::App| -> Vec<String> {
+        app.sidebar
+            .rows
+            .iter()
+            .filter_map(|row| match row {
+                crate::sidebar::SideRow::Room(room) if !room.voice && !room.locked => {
+                    Some(room.id.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let list = rooms(&app);
+    assert!(list.len() >= 2, "the preview's server has text channels");
+    let _ = crate::sidebar::update(&mut app, crate::sidebar::Event::Select(list[0].clone()));
+    let selected = |app: &crate::app::App| app.client.state().selected.clone();
+    assert_eq!(selected(&app).as_ref(), Some(&list[0]));
+    let _ = shortcuts::update(&mut app, Shortcut::NextChannel);
+    assert_eq!(selected(&app).as_ref(), Some(&list[1]), "Alt+Down: the next");
+    let _ = shortcuts::update(&mut app, Shortcut::PreviousChannel);
+    assert_eq!(selected(&app).as_ref(), Some(&list[0]), "Alt+Up: back");
+    let _ = shortcuts::update(&mut app, Shortcut::PreviousChannel);
+    assert_eq!(selected(&app).as_ref(), Some(&list[0]), "the first stays");
+}

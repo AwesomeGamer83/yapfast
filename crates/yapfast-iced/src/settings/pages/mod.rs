@@ -74,6 +74,19 @@ pub enum Pref {
     LinkPreviews(bool),
     CollapseLong(bool),
     PeekChannels(bool),
+    JumpToTop(bool),
+    ClearUrls(bool),
+    NoTypingAnimation(bool),
+    OpenInApp(bool),
+    NoButtonTooltips(bool),
+    HideActiveNow(bool),
+    SearchFix(bool),
+    BetterMutualServers(bool),
+    Translate(bool),
+    ZipPreview(bool),
+    ClipUpload(bool),
+    MessageLogger(bool),
+    ColorSighted(bool),
     ReactionDigits(bool),
     DmSearchSwitcher(bool),
     BoostGems(bool),
@@ -324,6 +337,70 @@ impl Settings {
             Pref::PeekChannels(on) => {
                 cx.layout.peek_channels = on;
                 cx.keep("peek_channels", on);
+            }
+            Pref::JumpToTop(on) => {
+                cx.layout.plugin_jump_to_top = on;
+                cx.keep("plugin_jump_to_top", on);
+            }
+            Pref::ClearUrls(on) => {
+                cx.layout.plugin_clear_urls = on;
+                cx.keep("plugin_clear_urls", on);
+                cx.dispatch(Action::ClearUrls(on));
+            }
+            Pref::NoTypingAnimation(on) => {
+                cx.layout.plugin_no_typing_animation = on;
+                cx.keep("plugin_no_typing_animation", on);
+                crate::typing::STILL.store(on, std::sync::atomic::Ordering::Relaxed);
+            }
+            Pref::OpenInApp(on) => {
+                cx.layout.plugin_open_in_app = on;
+                cx.keep("plugin_open_in_app", on);
+                crate::browser::IN_APP.store(on, std::sync::atomic::Ordering::Relaxed);
+            }
+            Pref::NoButtonTooltips(on) => {
+                cx.layout.plugin_no_button_tooltips = on;
+                cx.keep("plugin_no_button_tooltips", on);
+                yapfast_iced_kit::controls::NO_TOOLTIPS
+                    .store(on, std::sync::atomic::Ordering::Relaxed);
+            }
+            Pref::MessageLogger(on) => {
+                cx.layout.plugin_message_logger = on;
+                cx.keep("plugin_message_logger", on);
+                yapfast_core::yapfast_discord::message_log::KEEP
+                    .store(on, std::sync::atomic::Ordering::Relaxed);
+            }
+            Pref::ClipUpload(on) => {
+                cx.layout.plugin_clip_upload = on;
+                cx.keep("plugin_clip_upload", on);
+                yapfast_core::yapfast_discord::clips::AS_CLIPS
+                    .store(on, std::sync::atomic::Ordering::Relaxed);
+            }
+            Pref::ZipPreview(on) => {
+                cx.layout.plugin_zip_preview = on;
+                cx.keep("plugin_zip_preview", on);
+            }
+            Pref::Translate(on) => {
+                cx.layout.plugin_translate = on;
+                cx.keep("plugin_translate", on);
+            }
+            Pref::BetterMutualServers(on) => {
+                cx.layout.plugin_better_mutual_servers = on;
+                cx.keep("plugin_better_mutual_servers", on);
+            }
+            Pref::SearchFix(on) => {
+                cx.layout.plugin_search_fix = on;
+                cx.keep("plugin_search_fix", on);
+                yapfast_core::yapfast_discord::search::FIX_PAST_LIMIT
+                    .store(on, std::sync::atomic::Ordering::Relaxed);
+            }
+            Pref::HideActiveNow(on) => {
+                cx.layout.plugin_hide_active_now = on;
+                cx.keep("plugin_hide_active_now", on);
+            }
+            Pref::ColorSighted(on) => {
+                cx.layout.plugin_color_sighted = on;
+                cx.keep("plugin_color_sighted", on);
+                crate::paint::COLOR_SIGHTED.store(on, std::sync::atomic::Ordering::Relaxed);
             }
             Pref::ReactionDigits(on) => {
                 cx.layout.reaction_digits = on;
