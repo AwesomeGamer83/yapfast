@@ -509,7 +509,10 @@ starts over when opened for logging.
 
 If the desktop main thread panics or the desktop stops with an error, Yapfast
 saves a text report in the data directory's `crash-reports` folder and shows
-a dialog. The GitHub button opens the bug report form. Review the local file
+a dialog, which is a process of its own; on Windows the crashed process
+then ends at once rather than through a normal exit, whose threads' and
+drivers' shutdown could hang with its frozen window still on the
+taskbar. The GitHub button opens the bug report form. Review the local file
 for private data before adding any details to the issue. If the data directory
 is inaccessible, Yapfast tries the system temporary directory.
 

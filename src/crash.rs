@@ -40,8 +40,26 @@ pub fn run(root: &Path, launch: impl FnOnce() -> anyhow::Result<()>) -> anyhow::
         ),
     };
     report(root, &detail);
+    end_now();
     Err(error)
 }
+
+/// Ends the crashed process at once, its report saved and its dialog
+/// started: a normal exit runs its threads' and drivers' shutdown, which
+/// could hang there with the frozen window still on the taskbar, where a
+/// click went to it and never started Yapfast again.
+#[cfg(windows)]
+fn end_now() {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    tracing::error!("Yapfast crashed; its report is saved");
+    // SAFETY: the current process's pseudo-handle; nothing runs after.
+    unsafe {
+        TerminateProcess(GetCurrentProcess(), 1);
+    }
+}
+
+#[cfg(not(windows))]
+fn end_now() {}
 
 fn report(root: &Path, detail: &str) {
     let path = save(root, detail)

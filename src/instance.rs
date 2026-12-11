@@ -8,6 +8,11 @@
 use std::{fs::File, path::Path, time::Duration};
 
 const LOCK: &str = "instance.lock";
+/// The process id of the Yapfast that last held the lock, which a later
+/// first start ends if it's still there: a crashed one whose exit hung,
+/// its frozen window still on the taskbar.
+#[cfg(windows)]
+const HOLDER: &str = "instance.pid";
 #[cfg(unix)]
 const SOCKET: &str = "instance.socket";
 
@@ -72,6 +77,8 @@ fn claim_with(root: &Path, alone: bool, background: bool, launch: Launch) -> Sta
     };
     match lock.try_lock() {
         Ok(()) => {
+            #[cfg(windows)]
+            windows::end_leftover(&root.join(HOLDER));
             let listener = Listener::bind(root);
             Start::Run(Instance {
                 _lock: Some(lock),
@@ -236,13 +243,88 @@ mod windows {
     use std::path::Path;
 
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0},
+        Foundation::{CloseHandle, FILETIME, HANDLE, WAIT_OBJECT_0},
         System::Threading::{
-            CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent,
-            WaitForMultipleObjects,
+            CreateEventW, EVENT_MODIFY_STATE, GetProcessTimes, INFINITE, OpenEventW,
+            OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+            PROCESS_TERMINATE, QueryFullProcessImageNameW, SetEvent, TerminateProcess,
+            WaitForMultipleObjects, WaitForSingleObject,
         },
         UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
     };
+
+    /// Holding the lock, ends the Yapfast that held it before if it's still
+    /// running, which only a hung exit leaves: a process of this program,
+    /// by the id `holder` names, started before it wrote it (so not one
+    /// that got the id since). Then names this process there.
+    pub(super) fn end_leftover(holder: &Path) {
+        let written = std::fs::metadata(holder).and_then(|meta| meta.modified()).ok();
+        let previous = std::fs::read_to_string(holder)
+            .ok()
+            .and_then(|text| text.trim().parse::<u32>().ok())
+            .filter(|&pid| pid != std::process::id());
+        if let (Some(pid), Some(written)) = (previous, written) {
+            end(pid, written);
+        }
+        if let Err(error) = std::fs::write(holder, std::process::id().to_string()) {
+            tracing::warn!(%error, "could not note this Yapfast's process");
+        }
+    }
+
+    fn end(pid: u32, written: std::time::SystemTime) {
+        let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE;
+        // SAFETY: the handle is checked and closed below.
+        let process = unsafe { OpenProcess(access, 0, pid) };
+        if process.is_null() {
+            return;
+        }
+        let leftover = same_program(process) && started_before(process, written);
+        if leftover {
+            tracing::warn!(pid, "a Yapfast from before still runs, holding nothing; ending it");
+            // SAFETY: `process` is a live handle with terminate access.
+            unsafe {
+                TerminateProcess(process, 1);
+                WaitForSingleObject(process, 2000);
+            }
+        }
+        // SAFETY: opened above, closed once.
+        unsafe { CloseHandle(process) };
+    }
+
+    /// Whether `process` runs this program, by its file's name.
+    fn same_program(process: HANDLE) -> bool {
+        let mut path = [0u16; 1024];
+        let mut length = path.len() as u32;
+        // SAFETY: `path` holds `length` units, which the call shortens to
+        // what it wrote.
+        let ok = unsafe {
+            QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, path.as_mut_ptr(), &mut length)
+        };
+        if ok == 0 {
+            return false;
+        }
+        let theirs = String::from_utf16_lossy(&path[..length as usize]);
+        let file = |path: &Path| path.file_name().map(|name| name.to_string_lossy().to_lowercase());
+        let ours = std::env::current_exe().ok();
+        ours.is_some_and(|ours| file(&ours).is_some() && file(&ours) == file(Path::new(&theirs)))
+    }
+
+    /// Whether `process` started before `written`, as the one that wrote it did.
+    fn started_before(process: HANDLE, written: std::time::SystemTime) -> bool {
+        let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+        // SAFETY: four FILETIMEs for the call to fill.
+        if unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) } == 0 {
+            return false;
+        }
+        // 100 ns ticks since 1601, to Unix time.
+        let ticks = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+        let Some(unix) = ticks.checked_sub(116_444_736_000_000_000) else {
+            return false;
+        };
+        let created = std::time::UNIX_EPOCH + std::time::Duration::from_nanos(unix * 100);
+        created <= written
+    }
 
     /// The event's name: `Local\yapfast-` and an FNV-1a hash of the folder's
     /// absolute path, as Windows compares paths, without case.
@@ -633,5 +715,76 @@ mod tests {
                 listener: Some(_)
             })
         ));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod leftover_tests {
+    use std::{process::Command, time::Duration};
+
+    /// Held open by the test below as a Yapfast left from before.
+    #[test]
+    #[ignore = "run by a_leftover_yapfast_is_ended_and_nothing_else"]
+    fn stays_a_while() {
+        std::thread::sleep(Duration::from_secs(30));
+    }
+
+    fn this_program_staying() -> std::process::Child {
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "instance::leftover_tests::stays_a_while"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_leftover_yapfast_is_ended_and_nothing_else() {
+        let folder = tempfile::tempdir().unwrap();
+        let holder = folder.path().join(super::HOLDER);
+        // Another program by the id: left running.
+        let mut other = Command::new("cmd")
+            .args(["/c", "ping", "-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        std::fs::write(&holder, other.id().to_string()).unwrap();
+        super::windows::end_leftover(&holder);
+        assert!(other.try_wait().unwrap().is_none(), "not this program's");
+        // This program, started after the id was written (an id reused):
+        // left running.
+        let mut later = this_program_staying();
+        std::fs::write(&holder, later.id().to_string()).unwrap();
+        let note = std::fs::File::options().write(true).open(&holder).unwrap();
+        note.set_modified(std::time::SystemTime::now() - Duration::from_secs(60)).unwrap();
+        drop(note);
+        super::windows::end_leftover(&holder);
+        assert!(later.try_wait().unwrap().is_none(), "started after the note");
+        // This program, started before it wrote its id: ended, and the
+        // note names this process now.
+        std::fs::write(&holder, later.id().to_string()).unwrap();
+        super::windows::end_leftover(&holder);
+        assert!(later.wait_timeout_ok(), "the leftover is ended");
+        assert_eq!(
+            std::fs::read_to_string(&holder).unwrap(),
+            std::process::id().to_string()
+        );
+        let _ = other.kill();
+    }
+
+    trait WaitBriefly {
+        fn wait_timeout_ok(&mut self) -> bool;
+    }
+
+    impl WaitBriefly for std::process::Child {
+        fn wait_timeout_ok(&mut self) -> bool {
+            for _ in 0..50 {
+                if self.try_wait().unwrap().is_some() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            false
+        }
     }
 }

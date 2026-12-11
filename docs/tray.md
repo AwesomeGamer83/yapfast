@@ -37,7 +37,11 @@ another `--data-dir` always starts. The preview never asks.
 
 The first start holds a lock on `instance.lock` in the folder, which the
 system lets go of when the process ends, so a crash leaves nothing to clean
-up. It listens on `instance.socket` beside it on Linux; on Windows on a
+up. On Windows it notes its process id in `instance.pid`: a later first
+start ends the Yapfast named there if it's still running, which only an
+exit that hung leaves (the lock gone with its folder, its frozen window
+still on the taskbar), when it runs this program and started before it
+wrote the note, so an id since reused is never ended. It listens on `instance.socket` beside it on Linux; on Windows on a
 named event, `Local\yapfast-` and a hash of the folder's path. A later start
 that finds the lock taken asks for the window there, trying for 5 seconds
 while the first may still be starting or restarting with another renderer,
