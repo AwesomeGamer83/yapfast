@@ -402,7 +402,9 @@ Yapfast is back, rather than showing an error.
 - Attached sound files play in their cards, as Discord's audio player has
   them: a file whose name ends `.mp3`, `.m4a`, `.ogg`, `.opus`, `.wav` or
   `.flac`, in any case, and that has no picture's width and height, which is
-  Discord's client's own test (`plays_as_audio` in `yapfast-discord`). The
+  Discord's client's own test (`plays_as_audio` in `yapfast-discord`),
+  whatever its `content_type`: one typed `video/…` is still sound, and one
+  typed `audio/…` stays sound with its cover art's size. The
   card is the file's, with a note for its icon, over the controls of a video
   without full screen: Play, its time, the track to move through it, and
   the mute with its volume, which a video's sets too. It plays as a video

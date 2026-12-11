@@ -920,12 +920,17 @@ pub fn parse(value: &Value) -> Option<Message> {
         .filter_map(|attachment| {
             let kind = attachment["content_type"].as_str().unwrap_or_default();
             let image = kind.starts_with("image/");
-            // The media proxy makes a video's poster from its first frame.
-            let video = kind.starts_with("video/");
             let url: Arc<str> = attachment["url"].as_str()?.into();
             let name = attachment["filename"].as_str()?;
             let sized = attachment["width"].as_u64().unwrap_or_default() > 0
                 && attachment["height"].as_u64().unwrap_or_default() > 0;
+            // A sound file plays as sound whatever its type says: an MP3
+            // typed `video/mpeg` drew an empty video cell whose play did
+            // nothing. A size makes it a video (an `.ogg` can have
+            // pictures), unless it's typed as sound, its cover art's size.
+            let audio = plays_as_audio(name, sized && !kind.starts_with("audio/"));
+            // The media proxy makes a video's poster from its first frame.
+            let video = kind.starts_with("video/") && !audio;
             Some(Attachment {
                 name: name.into(),
                 size: attachment["size"].as_u64(),
@@ -943,7 +948,7 @@ pub fn parse(value: &Value) -> Option<Message> {
                     .then(|| scaled_url(attachment, VIEW_WIDTH, VIEW_HEIGHT, true))
                     .flatten(),
                 video_url: video.then(|| url.to_string()),
-                audio: plays_as_audio(name, sized),
+                audio,
                 link_url: None,
                 animated: image && animated(attachment),
                 url,
@@ -2971,6 +2976,26 @@ mod tests {
         .unwrap();
         let audio: Vec<_> = message.attachments.iter().map(|a| a.audio).collect();
         assert_eq!(audio, [true, true, true, false, false]);
+        // Typed as a video, an MP3 still plays as sound, not in an empty
+        // video cell; typed as sound, its cover art's size doesn't make it
+        // a video.
+        let mut typed = file("beat.mp3", false);
+        typed["content_type"] = json!("video/mpeg");
+        let mut covered = file("cover.mp3", true);
+        covered["content_type"] = json!("audio/mpeg");
+        let mut film = file("clip.mp4", true);
+        film["content_type"] = json!("video/mp4");
+        let message = parse(&json!({
+            "id": "1", "channel_id": "2", "author": {"id": "3", "username": "ann"},
+            "content": "", "attachments": [typed, covered, film],
+        }))
+        .unwrap();
+        let kinds: Vec<_> = message
+            .attachments
+            .iter()
+            .map(|a| (a.audio, a.video_url.is_some()))
+            .collect();
+        assert_eq!(kinds, [(true, false), (true, false), (false, true)]);
     }
 
     #[test]
