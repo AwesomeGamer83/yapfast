@@ -973,12 +973,24 @@ fn a_stopped_voice_message_plays_back_with_its_volume() {
     let _ = app.update(Message::Voice(crate::playback::Event::Volume(0.4)));
     assert!(shows(&app, "0:04"), "its length so far");
     assert!(!shows(&app, "40%"), "no volume while it records");
+    let clock = |app: &crate::app::App| {
+        let mut ui = iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            app.shell.frame,
+            app.view(),
+        );
+        ui.find("0:04").expect("its clock").bounds().x
+    };
+    let recording = clock(&app);
     super::change(&mut app, |state| {
         if let Some(recording) = &mut state.voice_recording {
             recording.stopped = true;
         }
     });
     assert!(shows(&app, "0:04"), "its length");
+    // Its pause first, where play comes once it stops: the clock moves
+    // only by the red dot before it while recording, and its gap.
+    assert_eq!(recording - clock(&app), 20.0, "pause and play in one place");
     assert!(shows(&app, "40%"), "its volume, as voice messages play");
 }
 

@@ -34,7 +34,11 @@ Files go with the next message (`uploads.rs`) from the system's file
 dialog (the + where nothing else can start, or the + menu's "Upload a
 File", whose Create Thread shows greyed until threads come; its Create
 Poll opens Create a Poll, see [dialogs](dialogs.md), and its Send Voice
-Message starts recording one where this account may), from Ctrl+V in the
+Message starts recording one where this account may: the composer
+becomes a bar with the bin, then the button that stops it (pause), and
+once stopped, in its place, play and pause, as a voice message's card has
+it first, then the red dot while recording, the clock, the waveform, the
+volume once stopped, and Send), from Ctrl+V in the
 channel's composer, the thread beside's, the New Thread form's or a new
 forum post's message (files
 copied in a file manager, or a picture, which

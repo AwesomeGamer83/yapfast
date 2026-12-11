@@ -1426,11 +1426,9 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
             .align_y(Alignment::Center)
             .into()
         } else {
+            // Its pause where the play button comes once it stops, after
+            // the bin, as a voice message's card has it: first.
             row![
-                container(Space::new().width(10).height(10))
-                    .style(move |_| crate::style::rounded(theme.danger, 5)),
-                clock,
-                bars,
                 ctx.look
                     .icon_button(
                         Icon::Pause,
@@ -1438,6 +1436,10 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
                         Some(Message::Write(Event::StopVoiceRecording)),
                     )
                     .size(32.0, 18),
+                container(Space::new().width(10).height(10))
+                    .style(move |_| crate::style::rounded(theme.danger, 5)),
+                clock,
+                bars,
             ]
             .spacing(10)
             .align_y(Alignment::Center)
