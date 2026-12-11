@@ -1301,3 +1301,16 @@ fn under_the_desktops_title_bar_discords_bar_stays_without_moving_the_window() {
     window_bar::fit_window(&mut app);
     assert_eq!(app.window.height, frame.height);
 }
+
+/// The Message Logger's history button sits on the title bar beside the
+/// Inbox, so its window opens from a server's channel as from a DM.
+#[test]
+fn the_message_loggers_button_opens_it_from_anywhere() {
+    let (mut app, _folder) = preview();
+    own_bar(&mut app);
+    app.layout.plugin_message_logger = true;
+    let _ = app.update(Message::Rail(crate::rail::Event::Server("coop".into())));
+    assert!(!app.logger.open);
+    let _ = app.update(Message::Bar(window_bar::Event::Logger));
+    assert!(app.logger.open, "open from a server's channel");
+}

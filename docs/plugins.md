@@ -52,8 +52,9 @@ when they're of the right kind. A change applies at once.
 
 ## Message Logger window
 
-With MessageLoggerEnhanced on, a history button in a channel's header opens
-the Message Logger window. Its tabs list deleted messages, edited messages
+With MessageLoggerEnhanced on, a history button on the title bar, beside the
+Inbox (or beside it at a header's end, with Discord's bar off), opens the
+Message Logger window from anywhere. Its tabs list deleted messages, edited messages
 (with the text they replaced), and the ghost pings among the deleted: those
 that mentioned you. You can filter by text, author or file name, and switch
 the order. Clear Visible Logs takes out only what the tab and filter show,

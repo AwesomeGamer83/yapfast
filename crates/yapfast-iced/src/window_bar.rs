@@ -113,6 +113,8 @@ pub enum Event {
     /// The head's View Friend Requests.
     InboxFriendRequests,
     CloseInbox,
+    /// MessageLoggerEnhanced's window, from its history button.
+    Logger,
     Help,
     /// The bar pressed, the pointer moved on it, the button let go.
     Press,
@@ -570,6 +572,7 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             app.inbox = None;
             Task::none()
         }
+        Event::Logger => crate::message_logger::update(app, crate::message_logger::Event::Open),
         Event::Help => {
             crate::browser::open(HELP);
             Task::none()
@@ -1309,30 +1312,41 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
     .align_y(Alignment::Center);
     let mut right = row![].align_y(Alignment::Center);
     if workspace && discord {
+        // MessageLoggerEnhanced's history button, beside the Inbox, so its
+        // window opens from anywhere.
+        let mut tools = row![].spacing(4);
+        if app.layout.plugin_message_logger {
+            tools = tools.push(bar_button(
+                app,
+                Icon::History,
+                "Message Logger",
+                Some(Event::Logger),
+                app.logger.open,
+                BarSize::Tool,
+            ));
+        }
         right = right.push(
-            row![
-                bar_button(
+            tools
+                .push(bar_button(
                     app,
                     Icon::Inbox,
                     "Inbox",
                     Some(Event::Inbox),
                     app.inbox.is_some(),
-                    BarSize::Tool
-                ),
-                bar_button(
+                    BarSize::Tool,
+                ))
+                .push(bar_button(
                     app,
                     Icon::Help,
                     "Help",
                     Some(Event::Help),
                     false,
-                    BarSize::Tool
-                ),
-            ]
-            .spacing(4)
-            .padding(iced::Padding {
-                right: 11.5,
-                ..iced::Padding::ZERO
-            }),
+                    BarSize::Tool,
+                ))
+                .padding(iced::Padding {
+                    right: 11.5,
+                    ..iced::Padding::ZERO
+                }),
         );
     }
     // The window's buttons, and a ground that moves it, only while Yapfast

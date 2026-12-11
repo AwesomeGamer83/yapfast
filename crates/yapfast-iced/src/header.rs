@@ -527,22 +527,35 @@ pub fn bar_tools<'a>(ctx: crate::ctx::Ctx<'a>) -> Vec<Element<'a, Message>> {
     let Some(inbox_open) = ctx.open.header_tools else {
         return Vec::new();
     };
-    vec![
+    // MessageLoggerEnhanced's history button, beside the Inbox as on the bar.
+    let logger = ctx.layout.plugin_message_logger.then(|| {
         header_icon_button(
             ctx,
-            Icon::Inbox,
-            "Inbox",
-            Message::Bar(crate::window_bar::Event::Inbox),
-            inbox_open,
-        ),
-        header_icon_button(
-            ctx,
-            Icon::Help,
-            "Help",
-            Message::Bar(crate::window_bar::Event::Help),
+            Icon::History,
+            "Message Logger",
+            Message::Logger(crate::message_logger::Event::Open),
             false,
-        ),
-    ]
+        )
+    });
+    logger
+        .into_iter()
+        .chain([
+            header_icon_button(
+                ctx,
+                Icon::Inbox,
+                "Inbox",
+                Message::Bar(crate::window_bar::Event::Inbox),
+                inbox_open,
+            ),
+            header_icon_button(
+                ctx,
+                Icon::Help,
+                "Help",
+                Message::Bar(crate::window_bar::Event::Help),
+                false,
+            ),
+        ])
+        .collect()
 }
 
 /// The buttons after the name.
@@ -638,15 +651,6 @@ fn header_buttons<'a>(ctx: crate::ctx::Ctx<'a>) -> Vec<Element<'a, Message>> {
             Icon::ChevronUp,
             "Jump to Top",
             Message::Timeline(crate::timeline::Event::JumpTop),
-            false,
-        );
-    }
-    // MessageLoggerEnhanced's window, from its history button.
-    if ctx.layout.plugin_message_logger {
-        push(
-            Icon::History,
-            "Message Logger",
-            Message::Logger(crate::message_logger::Event::Open),
             false,
         );
     }
