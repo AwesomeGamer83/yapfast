@@ -1333,3 +1333,27 @@ fn group_dm_fallback_avatars_are_mapped_and_requested() {
     assert!(asked.iter().any(|url| url == "https://cdn.example/a2.png"));
     assert!(asked.iter().any(|url| url == "https://cdn.example/a3.png"));
 }
+
+/// Someone in a group DM who isn't a friend can be messaged from their menu
+/// and profile, as from a server's channel; not once blocked.
+#[test]
+#[cfg(feature = "discord")]
+fn someone_in_a_group_dm_can_be_messaged() {
+    let mut app = discord_dms(vec![]);
+    assert!(
+        !app.state.person_choices("9").contains(&MenuChoice::Message),
+        "not someone Yapfast doesn't know"
+    );
+    app.dispatch(Action::SelectRoom("discord:@me:31".into()));
+    let mut said = message("hi", false);
+    said.sender = "9".into();
+    app.apply(Event::Timeline {
+        room: "discord:@me:31".into(),
+        messages: timeline(vec![said]),
+    });
+    assert!(app.state.person_choices("9").contains(&MenuChoice::Message));
+    assert!(matches!(
+        app.dispatch(Action::MessagePerson("9".into())).as_slice(),
+        [Effect::Backend(Command::StartDm { id, discord: true })] if id == "9"
+    ));
+}

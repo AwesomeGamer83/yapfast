@@ -2286,3 +2286,28 @@ fn a_nitro_avatar_in_the_member_list_plays_only_while_its_row_is_pointed_at() {
     assert!(!wanted(&app), "let go once the pointer leaves");
     assert!(!plays(&app), "and its player with it");
 }
+
+/// Someone's profile offers a message from their own DM, whose menu leaves
+/// it out, as from anywhere else.
+#[test]
+fn a_profile_from_their_own_dm_offers_a_message() {
+    use crate::profile::look::Look;
+    use yapfast_core::application::{AppState, ProfileView};
+    let (app, _folder) = preview();
+    let mut dm = (*app.client.state().rooms[0]).clone();
+    dm.id = "discord:@me:30".into();
+    dm.direct = true;
+    dm.person = Some("7".into());
+    let view = std::sync::Arc::new(ProfileView {
+        profile: yapfast_core::chat::Profile {
+            id: "7".into(),
+            name: "Sam".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let mut state = AppState::default();
+    assert!(!Look::new(&state, &view, None, &[], 0).can_message);
+    state.rooms = vec![std::sync::Arc::new(dm)];
+    assert!(Look::new(&state, &view, None, &[], 0).can_message);
+}

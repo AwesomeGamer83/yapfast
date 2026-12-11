@@ -156,7 +156,10 @@ impl Look {
         // Discord has said who's mutual, so an empty list means none: not
         // while it loads, nor when it failed.
         let mutuals_known = view.kept || (!view.loading && view.note.is_none());
-        let can_message = choices.contains(&MenuChoice::Message);
+        // Their own DM's menu leaves out Message, being in it, but its
+        // profile offers it as everywhere else.
+        let can_message = choices.contains(&MenuChoice::Message)
+            || (!own && relation != Relation::Me && state.dm_with(&profile.id).is_some());
         let mut tabs = Vec::new();
         if discord && (own || !profile.widgets.is_empty()) {
             tabs.push(Tab::Board);

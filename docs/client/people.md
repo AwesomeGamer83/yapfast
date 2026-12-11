@@ -41,7 +41,8 @@ member list, the DMs, and the lists still to come build on it.
   6 px corners; a new DM offers Wave, which sends 👋.
 - A right click on a member, a DM or a message's author opens the person's
   menu (`person_menu.rs`), built from the core's `person_choices`:
-  Profile, Mention, Message, Call, Add Note,
+  Profile, Mention, Message (to a friend, a listed DM, or anyone in the open
+  conversation, server channel or group DM, not blocked), Call, Add Note,
   the friend and block choices, Mute, Timeout, Kick and Ban by name, Pin,
   and Copy ID, each row with its icon (`place_menus::icon`, one for a
   choice in every menu that offers it). Roles, Invite to server, Mute and Apps open submenus built
@@ -88,7 +89,8 @@ member list, the DMs, and the lists still to come build on it.
   floating card only, drawn by the full profile's `connections`), and a box
   that messages them. Right-click an avatar on a profile card or click it
   in the full profile to open it in the image viewer. The full
-  profile (`full.rs`) has the card down its left, with Friends, Message and
+  profile (`full.rs`) has the card down its left, with Friends, Message (from
+  their own DM too, whose menu leaves Message out) and
   More under the name, Member Since, Friends Since, the roles, connections
   and the note (saved on Enter, and as the profile closes, grows or goes
   to another person; Escape puts back what was kept), and its tabs on the
