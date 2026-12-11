@@ -34,9 +34,34 @@ pub(super) fn call_sounds(before: &voice::State, after: &voice::State) -> Vec<Ef
         } else {
             None
         }
+        .or_else(|| own_stream_sound(before, after))
         .or_else(|| stream_sound(before, after))
         .or_else(|| viewer_sound(before, after));
     sound.map(Effect::Sound).into_iter().collect()
+}
+
+/// This account's own stream going live, and ending while it stays in the
+/// call: the same two sounds as others' streams, rising and falling, so
+/// which it was is plain. Leaving the call mid-stream makes only the
+/// sound of leaving, which comes first.
+fn own_stream_sound(before: &voice::State, after: &voice::State) -> Option<Sound> {
+    if before.phase != Phase::Connected
+        || after.phase != Phase::Connected
+        || before.room != after.room
+    {
+        return None;
+    }
+    let live = |state: &voice::State| {
+        state
+            .sharing
+            .as_ref()
+            .is_some_and(|sharing| sharing.phase == voice::SharePhase::Live)
+    };
+    match (live(before), live(after)) {
+        (false, true) => Some(Sound::StreamStart),
+        (true, _) if after.sharing.is_none() => Some(Sound::StreamStop),
+        _ => None,
+    }
 }
 
 /// Someone else already in the call going live, or ending their stream.

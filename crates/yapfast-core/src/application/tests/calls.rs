@@ -622,8 +622,9 @@ fn streams_sound_as_others_start_and_stop_watching() {
     };
     let mut heard = |state: voice::State| sounds(&app.apply(Event::Voice(state)));
     assert_eq!(heard(call(None, None)), [Sound::Join]);
-    // Going live, with no one watching yet, and someone starting.
-    assert_eq!(heard(call(Some(&[]), None)), []);
+    // Going live, with no one watching yet (its own sound), and someone
+    // starting.
+    assert_eq!(heard(call(Some(&[]), None)), [Sound::StreamStart]);
     assert_eq!(heard(call(Some(&["sam"]), None)), [Sound::ViewerJoin]);
     assert_eq!(heard(call(Some(&["sam"]), None)), []);
     assert_eq!(heard(call(Some(&[]), None)), [Sound::ViewerLeave]);
@@ -638,8 +639,8 @@ fn streams_sound_as_others_start_and_stop_watching() {
         heard(call(Some(&["kim"]), Some(&["me"]))),
         [Sound::ViewerLeave]
     );
-    // A stream ending makes no viewer sound.
-    assert_eq!(heard(call(None, Some(&["me"]))), []);
+    // A stream ending makes its own sound, not a viewer's.
+    assert_eq!(heard(call(None, Some(&["me"]))), [Sound::StreamStop]);
 }
 
 #[test]
@@ -1044,4 +1045,36 @@ fn a_video_call_joins_then_turns_the_camera_on_once_connected_and_forgets_a_fail
         ..Default::default()
     }));
     assert!(app.state.pending_camera.is_none());
+}
+
+/// This account's own stream going live and ending sounds, rising then
+/// falling, as others' do; not while it's still starting, and leaving the
+/// call mid-stream makes only the sound of leaving.
+#[test]
+fn ones_own_stream_going_live_and_ending_sounds() {
+    let mut app = connected();
+    let frames = std::sync::Arc::new(crate::frames::Frames::create(2, 2).unwrap());
+    let call = |phase: Option<voice::SharePhase>| voice::State {
+        phase: Phase::Connected,
+        room: Some("lounge".into()),
+        name: "Lounge".into(),
+        sharing: phase.map(|phase| voice::Sharing {
+            phase,
+            gpu_encoding_fallback: false,
+            frames: frames.clone(),
+            viewers: Vec::new(),
+        }),
+        ..Default::default()
+    };
+    let mut heard = |state: voice::State| sounds(&app.apply(Event::Voice(state)));
+    assert_eq!(heard(call(None)), [Sound::Join]);
+    assert_eq!(heard(call(Some(voice::SharePhase::Choosing))), []);
+    assert_eq!(heard(call(Some(voice::SharePhase::Starting))), []);
+    assert_eq!(heard(call(Some(voice::SharePhase::Live))), [Sound::StreamStart]);
+    assert_eq!(heard(call(Some(voice::SharePhase::Live))), []);
+    assert_eq!(heard(call(None)), [Sound::StreamStop]);
+    // Live again, then out of the call while streaming: only leaving.
+    assert_eq!(heard(call(Some(voice::SharePhase::Live))), [Sound::StreamStart]);
+    let gone = voice::State::default();
+    assert_eq!(heard(gone), [Sound::Leave]);
 }

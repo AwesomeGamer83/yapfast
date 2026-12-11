@@ -201,6 +201,11 @@ Disturb. Someone else starting or stopping watching this account's stream, or
 the one it watches, plays the call's join or leave an octave higher, quicker
 and quieter, as Discord's client sounds a stream's viewers; a call sound at the
 same moment wins, and a stream starting or ending makes no viewer sound.
+Someone in the call going live sounds an open fifth rising to the octave,
+and ending, the octave falling back; this account's own stream sounds the
+same two, as it goes live (not while it's choosing or starting) and as it
+ends with the account still there, so which it was is plain. Leaving the
+call mid-stream makes only the sound of leaving.
 
 `sounds.rs` makes each sound as it plays. The six sets are New Kalimba, the
 default, Felt piano, Soft marimba, Mellow Rhodes, Glow and Flute, all in F
