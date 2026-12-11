@@ -289,6 +289,13 @@ pub(super) fn chat_notice(
     Some(crate::chat::Notice { kind, text })
 }
 
+/// Whether anyone may react to a message: to one written or a notice
+/// alike, as in Discord's client, but not to an answer only this account
+/// sees, which Discord keeps no copy of.
+pub(super) fn takes_reactions(message: &Message) -> bool {
+    !message.ephemeral
+}
+
 /// What a notice, such as a pin or a call, says: its author's name, then
 /// what they did. A closed poll's says "Ann's poll".
 pub(super) fn system_body(author: &str, system: &str) -> String {

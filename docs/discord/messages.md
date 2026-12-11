@@ -41,7 +41,9 @@ still takes reactions, without Add Reactions it can add to a reaction
 already on a message or take its own back, and new custom emoji reactions
 from other servers also follow Use External Emojis. A timeout, missing Read
 Message History, or an archived thread it couldn't open again, takes
-reacting away. A click on a reaction waits for
+reacting away. Notices take reactions like written messages, as in
+Discord's client: a join, a pin, a call, someone added to or leaving a
+group. A click on a reaction waits for
 the one before it on the same reaction to reach Discord, and the account's own
 reaction counts once however its events arrive, so clicking fast can't push a
 count past the real one. Bots and webhooks have an APP tag after their name. An

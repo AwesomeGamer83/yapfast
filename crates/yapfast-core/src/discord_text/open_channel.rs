@@ -18,7 +18,7 @@ use super::{
     channels::SharedPreviews,
     render::{
         chat_card, chat_embed, chat_notice, chat_poll, chat_voice, custom_emoji, rendered,
-        reply_snippet, sent_id, system_body, used_command,
+        reply_snippet, sent_id, system_body, takes_reactions, used_command,
     },
     *,
 };
@@ -2119,7 +2119,9 @@ impl OpenChannel {
             can_reply: ordinary && shared,
             can_edit: own && message.editable,
             can_delete: shared && self.rendered_with.deletes.allow(message, me),
-            can_react: ordinary && shared,
+            // Discord's client takes reactions on notices too: a join, a
+            // pin, a call, someone added to or leaving a group.
+            can_react: takes_reactions(message),
             can_forward: message.forwardable && self.rendered_with.may_forward,
             pinned: message.pinned,
             can_pin: ordinary && shared && self.rendered_with.may_pin,

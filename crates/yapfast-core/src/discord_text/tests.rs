@@ -2607,3 +2607,20 @@ fn the_message_logger_keeps_deleted_messages_and_earlier_texts() {
     assert_eq!(order, [5]);
     assert!(!open.logged.contains_key(&3));
 }
+
+#[test]
+fn notices_take_reactions_as_in_discords_client() {
+    let notice = |system: &str| Message {
+        system: Some(system.into()),
+        ..message("7", None)
+    };
+    for said in ["added Ann to the group.", "left the group.", "started a call.", "pinned a message."] {
+        assert!(takes_reactions(&notice(said)), "{said}");
+    }
+    assert!(takes_reactions(&message("8", None)), "a written message");
+    let only_mine = Message {
+        ephemeral: true,
+        ..message("9", None)
+    };
+    assert!(!takes_reactions(&only_mine), "an answer only this account sees");
+}

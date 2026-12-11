@@ -2689,3 +2689,52 @@ fn display(app: &mut crate::app::App, compact: bool) {
     ));
     let _ = app.update(crate::app::settings(Event::Close));
 }
+
+#[test]
+fn a_group_notice_takes_reactions_like_a_message() {
+    use yapfast_core::chat::{Notice, NoticeKind, Reaction};
+    let (mut app, _folder) = preview();
+    let text = "Yep. I should be free after dinner.";
+    react_to(
+        &mut app,
+        text,
+        vec![Reaction {
+            key: "wave".into(),
+            count: 2,
+            mine: false,
+        }],
+    );
+    // That message, as Discord's "started a call." in a group.
+    change(&mut app, |state| {
+        let messages = state
+            .messages
+            .iter()
+            .map(|message| {
+                let mut message = (**message).clone();
+                if message.body == text {
+                    message.notice = Some(Notice {
+                        kind: NoticeKind::Call,
+                        text: "started a call.".into(),
+                    });
+                    message.body = "started a call.".into();
+                }
+                Arc::new(message)
+            })
+            .collect();
+        state.messages = Arc::new(messages);
+    });
+    interact(&mut app, |ui| right_click(ui, "wave"));
+    assert!(shows(&app, "Add reaction"), "the menu reacts");
+    let _ = app.update(Message::Menu(crate::menus::Event::Close));
+    interact(&mut app, |ui| {
+        ui.click("wave").expect("its reaction shows");
+    });
+    // The preview keeps its own copy, without the notice, which the
+    // reaction lands on.
+    let state = app.client.state();
+    let mut reactions = state.messages.iter().flat_map(|message| &message.reactions);
+    assert!(
+        reactions.any(|reaction| reaction.key == "wave" && reaction.mine),
+        "a click reacts"
+    );
+}
