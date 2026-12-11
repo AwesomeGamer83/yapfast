@@ -300,6 +300,13 @@ pub struct Wrap<'a, H, M> {
 
 impl<'a, H: Hooks<M>, M> Wrap<'a, H, M> {
     pub fn new(child: impl Into<Element<'a, M>>, hooks: H) -> Self {
+        // `()` is a stateless widget's tag: the wrapper would take over
+        // such a widget's tree, with no state in it, and crash on it.
+        debug_assert_ne!(
+            std::any::TypeId::of::<H::State>(),
+            std::any::TypeId::of::<()>(),
+            "a wrapper keeping no state keeps `Stateless`, not `()`"
+        );
         Self {
             child: child.into(),
             hooks,

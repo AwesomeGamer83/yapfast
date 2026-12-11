@@ -210,6 +210,10 @@ and the app uses them with its one `Message`, so nothing is mapped:
   drawing round the child's, a shift of the child's space, an operation
   passed on); the child gets
   everything else, its overlay included, so its tooltips show through.
+  Hooks that keep nothing keep `Stateless`, never `()`: `()` is the tag
+  of iced's stateless widgets, so a wrap shown where one was would take
+  over its tree, which holds no state, and crash (`Wrap::new` asserts it
+  in debug builds).
   The widgets name no message of the app's: each is generic over the
   message it carries (`Rows<'a, M>`, `Hooks<M>`), and the app uses them
   with its one `Message`.

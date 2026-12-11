@@ -579,3 +579,81 @@ fn the_profiles_form_keeps_its_width_in_a_wide_window() {
     // The preview follows the form's 440 px and the gap, not the page's edge.
     assert!(preview.x - name.x <= 440.0 + 32.0 + 1.0, "{name:?} {preview:?}");
 }
+
+/// The window as iced runs it: each frame's widgets diffed against the
+/// last's tree, not built afresh as the simulator does, so a widget tree
+/// that falls out of step with its widgets shows.
+struct Live {
+    cache: Option<iced_test::runtime::user_interface::Cache>,
+    renderer: iced::Renderer,
+}
+
+impl Live {
+    fn new() -> Self {
+        use iced::advanced::renderer::Headless as _;
+        let renderer = iced_test::futures::futures::executor::block_on(iced::Renderer::new(
+            iced::Font::DEFAULT,
+            iced::Pixels(16.0),
+            None,
+        ))
+        .expect("a headless renderer");
+        Self { cache: Some(Default::default()), renderer }
+    }
+
+    /// One frame: `events` go to the widgets, the window draws, and their
+    /// messages go to the app.
+    fn frame(&mut self, app: &mut App, events: &[iced::Event], at: iced::Point) {
+        use iced_test::runtime::UserInterface;
+        let theme = app.theme();
+        let messages = {
+            let mut ui = UserInterface::build(
+                app.view(),
+                app.shell.frame,
+                self.cache.take().unwrap_or_default(),
+                &mut self.renderer,
+            );
+            let cursor = iced::mouse::Cursor::Available(at);
+            // As iced runs a frame: drawn as laid out, then the events.
+            let _ = ui.draw(
+                &mut self.renderer,
+                &theme,
+                &iced::advanced::renderer::Style { text_color: iced::Color::WHITE },
+                cursor,
+            );
+            let mut all = vec![iced::Event::Mouse(iced::mouse::Event::CursorMoved { position: at })];
+            all.extend(events.iter().cloned());
+            let mut messages = Vec::new();
+            let mut clipboard = iced::advanced::clipboard::Null;
+            let _ = ui.update(&all, cursor, &mut self.renderer, &mut clipboard, &mut messages);
+            self.cache = Some(ui.into_cache());
+            messages
+        };
+        for message in messages {
+            let _ = app.update(message);
+        }
+    }
+}
+
+/// The styles panel shut and opened again, as picking a name's font
+/// goes, keeps the window's widgets in step: the panel took over a
+/// stateless widget's tree and crashed Yapfast ("Downcast on stateless
+/// state").
+#[test]
+fn the_styles_panel_opens_again_without_crashing() {
+    let mut app = open();
+    app.layout.sync_reduced_motion = true;
+    app.layout.system_reduced_motion = true;
+    // Shut before the window first draws the editor, so the panel's place
+    // is first the preview's, a widget with no state.
+    let _ = app.update(edit(EditorEvent::Side(false)));
+    let mut live = Live::new();
+    let nowhere = iced::Point::new(5.0, 5.0);
+    live.frame(&mut app, &[], nowhere);
+    for side in [true, false, true, false, true] {
+        let _ = app.update(edit(EditorEvent::Side(side)));
+        for _ in 0..2 {
+            live.frame(&mut app, &[], nowhere);
+        }
+    }
+    assert!(shows(&app, "Nameplate"));
+}
