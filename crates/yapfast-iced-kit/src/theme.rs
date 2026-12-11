@@ -301,6 +301,19 @@ impl Motion {
         ease(curve, t)
     }
 
+    /// The same, fading in where it would grow or zoom: for a layer the
+    /// size of the window, whose every glyph a new scale would rasterize
+    /// again on each frame of the opening.
+    pub fn unscaled(mut self) -> Self {
+        if matches!(
+            self.open,
+            Transition::Grow | Transition::Zoom | Transition::Pop
+        ) {
+            self.open = Transition::Fade;
+        }
+        self
+    }
+
     pub fn scale(self, shown: f32) -> f32 {
         match self.open {
             Transition::None | Transition::Fade => 1.0,

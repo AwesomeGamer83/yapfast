@@ -446,6 +446,15 @@ impl App {
     ) -> iced::Element<'a, Message> {
         let bit = popup.bit();
         let style = self.theme.motion();
+        // The settings fill the window: grown, each frame of the opening
+        // would draw all their text at a new size, rasterizing every glyph
+        // again (twice as slow a frame in a detailed font). They fade.
+        let style = match popup {
+            Popup::Layer(Layer::Settings | Layer::ServerSettings | Layer::ChannelSettings) => {
+                style.unscaled()
+            }
+            _ => style,
+        };
         match self.opening.moving.iter().find(|each| each.bit == bit) {
             Some(moving) if moving.closing => {
                 motion::leave(layer, &moving.start, Message::PopupGone(popup), style)

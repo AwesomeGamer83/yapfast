@@ -3645,7 +3645,11 @@ fn motion(
         package::Curve::Bounce => Curve::Bounce,
         package::Curve::Elastic => Curve::Elastic,
     };
+    // Still, a popup fades in without growing: no movement for reduced
+    // motion, and less work for Light, as text drawn at a new size each
+    // frame is rasterized again each frame.
     let open = match motion.open.filter(|_| !still).unwrap_or_default() {
+        _ if still => Transition::Fade,
         package::Transition::Grow => Transition::Grow,
         package::Transition::None => Transition::None,
         package::Transition::Fade => Transition::Fade,
@@ -4961,6 +4965,18 @@ mod tests {
     }
 
     #[test]
+    fn reduced_motion_or_light_popups_fade_without_growing() {
+        use yapfast_iced_kit::theme::Transition;
+        let grown = package::Motion {
+            open: Some(package::Transition::Zoom),
+            ..package::Motion::default()
+        };
+        assert_eq!(motion(&grown, Performance::Full, false).open, Transition::Zoom);
+        assert_eq!(motion(&grown, Performance::Full, true).open, Transition::Fade);
+        assert_eq!(motion(&grown, Performance::Light, false).open, Transition::Fade);
+    }
+
+    #[test]
     fn resolved_shapes_spacing_and_motion_reach_the_kit_theme() {
         let package = yapfast_core::themes::Package::parse(
             r##"{
@@ -5115,7 +5131,14 @@ mod tests {
         assert_eq!(art.footer_height, Some(72.0));
 
         let shown = shown.with_metrics(Arc::new(metrics(&resolved, Performance::Light, false)));
-        assert_eq!(shown.motion(), yapfast_iced_kit::theme::Motion::default());
+        // Light keeps the stock motion, popups fading rather than growing.
+        assert_eq!(
+            shown.motion(),
+            yapfast_iced_kit::theme::Motion {
+                open: yapfast_iced_kit::theme::Transition::Fade,
+                ..yapfast_iced_kit::theme::Motion::default()
+            }
+        );
     }
 
     #[test]

@@ -3127,3 +3127,16 @@ fn a_plugins_options_open_under_it_and_apply_as_they_change() {
     assert!(yapfast_core::yapfast_discord::message_log::IGNORE_BOTS.load(Relaxed));
     yapfast_core::yapfast_discord::message_log::IGNORE_BOTS.store(false, Relaxed);
 }
+
+/// Settings fill the window and fade in without growing, whose every frame
+/// would rasterize all their text again at a new size; other popups grow,
+/// unless motion is reduced.
+#[test]
+fn settings_fade_in_without_growing() {
+    use yapfast_iced_kit::theme::Transition;
+    let (app, _folder) = super::preview();
+    let style = app.theme.motion();
+    assert_eq!(style.open, Transition::Grow, "popups grow");
+    assert_eq!(style.unscaled().open, Transition::Fade);
+    assert!((style.unscaled().scale(0.3) - 1.0).abs() < f32::EPSILON, "no scale");
+}

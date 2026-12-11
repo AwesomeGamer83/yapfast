@@ -79,7 +79,11 @@ what costs is kept out of the view:
   `panel`, `sheet::backdrop` and the placed cards and popovers) and to the
   dim (`controls::dimmed`). No message is sent and no view built for a
   frame of it. Which layers open so is `Layer::moves`; menus, the picker
-  and the viewer open at once.
+  and the viewer open at once. Settings, a server's and a channel's fill
+  the window and only fade (`Motion::unscaled`): text drawn at a new
+  scale is rasterized again, so growing them redrew every glyph each
+  frame. With Reduce Motion or Light performance every popup fades
+  without growing.
 - Settings and a server tag's card close the same way backwards: their
   screen says it's drawn going (`Closes::LEAVES`), so its slot keeps it
   once its close has run (`Slot::leaving`), and the view draws it in
