@@ -1,7 +1,9 @@
 //! Recording Discord voice messages directly from the chosen microphone into
-//! an RFC 7845 Ogg Opus stream. Frames are Opus-encoded as they arrive so RAM
-//! stays proportional to the compressed bitrate (~4 KB/s at 32 kbps) rather
-//! than raw PCM.
+//! an RFC 7845 Ogg Opus stream. The microphone opens raw, without the
+//! system's effects, and nothing processes it on the way: no noise
+//! suppression, echo cancelling or gain, which calls keep. Frames are
+//! Opus-encoded as they arrive so RAM stays proportional to the compressed
+//! bitrate (~12 KB/s at 96 kbps) rather than raw PCM.
 
 use std::{
     sync::{
@@ -26,9 +28,9 @@ use crate::{
 
 /// 20 ms mono frame at 48 kHz.
 const FRAME_SAMPLES: usize = 960;
-/// Bitrate for voice messages (32 kbps mono Opus).
-const BITRATE: i32 = 32_000;
-/// Maximum recording length: 5 minutes (~1.2 MB compressed).
+/// Bitrate for voice messages (96 kbps mono Opus).
+const BITRATE: i32 = 96_000;
+/// Maximum recording length: 5 minutes (~3.6 MB compressed).
 const MAX_DURATION_MS: u64 = 5 * 60 * 1000;
 /// How often the recording thread sends elapsed time and waveform bars.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
@@ -200,7 +202,7 @@ fn record_loop(
     cancelled: Arc<AtomicBool>,
     events: UnboundedSender<Event>,
 ) -> Result<Option<RecordedVoice>> {
-    let mut input = match Input::<f32>::open(
+    let mut input = match Input::<f32>::open_raw(
         device.as_deref(),
         "Yapfast Voice Message",
         RATE,
@@ -210,7 +212,7 @@ fn record_loop(
         Ok(input) => input,
         Err(error) if device.is_some() => {
             tracing::warn!(%error, "falling back to default microphone for voice message");
-            Input::<f32>::open(
+            Input::<f32>::open_raw(
                 None,
                 "Yapfast Voice Message",
                 RATE,
@@ -220,7 +222,9 @@ fn record_loop(
         }
         Err(error) => return Err(error),
     };
-    let mut encoder = Encoder::new(1, Application::Voice, BITRATE)?;
+    // Opus's general mode, not its speech mode with its high-pass filter and
+    // error correction a file doesn't need.
+    let mut encoder = Encoder::new(1, Application::Audio, BITRATE)?;
     let serial = rand::random::<u32>();
     let mut writer = OggOpusWriter::new(serial);
     let mut pcm = [0.0f32; FRAME_SAMPLES];

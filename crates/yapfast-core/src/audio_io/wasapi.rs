@@ -505,11 +505,12 @@ impl Input {
         _name: &'static str,
         format: Format,
         fragment: Duration,
+        raw: bool,
     ) -> Result<Self> {
         let device =
             device(microphone, eCapture).context("this microphone is no longer connected")?;
         let buffer = (fragment * 4).max(RECORDING);
-        let mut stream = if super::windows_effects() {
+        let mut stream = if !raw && super::windows_effects() {
             Stream::open(&device, format, buffer)?
         } else {
             Stream::open_raw(&device, format, buffer)?

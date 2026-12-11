@@ -41,7 +41,7 @@ impl Output {
 pub struct Input;
 
 impl Input {
-    pub fn open(_: Option<&str>, _: &'static str, _: Format, _: Duration) -> Result<Self> {
+    pub fn open(_: Option<&str>, _: &'static str, _: Format, _: Duration, _: bool) -> Result<Self> {
         bail!(UNSUPPORTED)
     }
 

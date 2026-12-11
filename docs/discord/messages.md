@@ -452,7 +452,10 @@ Yapfast is back, rather than showing an error.
   where this account may send voice messages (Send Voice Messages, as
   Discord's client asks there, not Attach Files), the composer's microphone
   button records 48 kHz mono audio directly into an
-  RFC 7845 Ogg Opus stream (32 kbps, capped at 5 minutes) with live elapsed
+  RFC 7845 Ogg Opus stream (96 kbps in Opus's general mode, capped at 5
+  minutes). The microphone opens raw, skipping Windows' effects even where
+  Settings lets calls have them, and nothing else processes it: no noise
+  suppression, echo cancelling or automatic gain, which only calls apply. It shows live elapsed
   time and waveform bars. Send sends it as it stands; Stop ends it and
   keeps it in memory (`voice_recorder`'s draft) to play back as the item
   `#voice-draft`, through the voice message player and with the voice

@@ -105,11 +105,13 @@ impl Output {
 pub struct Input(Simple);
 
 impl Input {
+    /// PulseAudio adds no effects of its own: `_raw` changes nothing.
     pub fn open(
         microphone: Option<&str>,
         name: &'static str,
         format: Format,
         fragment: Duration,
+        _raw: bool,
     ) -> Result<Self> {
         let source = source(microphone)?;
         let attributes = BufferAttr {

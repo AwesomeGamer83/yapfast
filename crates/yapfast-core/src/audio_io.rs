@@ -392,9 +392,34 @@ impl<S: Sample> Input<S> {
         channels: u16,
         fragment: Duration,
     ) -> Result<Self> {
+        Self::open_as(microphone, name, rate, channels, fragment, false)
+    }
+
+    /// Opens `microphone` as [`Input::open`] does, but raw whatever
+    /// [`set_windows_effects`] says: without the system's noise suppression,
+    /// echo cancelling or gain, where the device offers it. For a voice
+    /// message, recorded as the microphone hears it.
+    pub fn open_raw(
+        microphone: Option<&str>,
+        name: &'static str,
+        rate: u32,
+        channels: u16,
+        fragment: Duration,
+    ) -> Result<Self> {
+        Self::open_as(microphone, name, rate, channels, fragment, true)
+    }
+
+    fn open_as(
+        microphone: Option<&str>,
+        name: &'static str,
+        rate: u32,
+        channels: u16,
+        fragment: Duration,
+        raw: bool,
+    ) -> Result<Self> {
         let format = Format::of::<S>(rate, channels);
         let stream = if devices() {
-            InputStream::Device(platform::Input::open(microphone, name, format, fragment)?)
+            InputStream::Device(platform::Input::open(microphone, name, format, fragment, raw)?)
         } else {
             InputStream::Silent(silent::Input::open(format))
         };
