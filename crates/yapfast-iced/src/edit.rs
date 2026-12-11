@@ -35,6 +35,26 @@ pub fn begin_edit(app: &mut App, item: String) -> Task<Message> {
     take_edit(app)
 }
 
+/// A double click on a message: one of one's own that may be edited, not
+/// deleted and not already being edited, opens to edit, its word's
+/// selection let go. Anyone else's keeps the word selected.
+pub fn edit_on_double_click(app: &mut App, item: &str) -> Task<Message> {
+    if app.composer.editing.as_deref() == Some(item) {
+        return Task::none();
+    }
+    let editable = app
+        .client
+        .state()
+        .message(item)
+        .is_some_and(|message| message.own && message.can_edit && !message.deleted);
+    if !editable {
+        return Task::none();
+    }
+    app.timeline.selection = None;
+    app.timeline.selecting = false;
+    begin_edit(app, item.to_owned())
+}
+
 /// The edit the core began, if it did: its text in the field, its row
 /// in view, the keys in the field.
 pub fn take_edit(app: &mut App) -> Task<Message> {

@@ -55,6 +55,9 @@ pub enum Select {
     Start(Mark, Mark, Arc<str>),
     /// The pointer, dragging, is over this place.
     To(Mark, Arc<str>),
+    /// A double click on the text, after its word's selection started: a
+    /// message of one's own opens to edit on it, as in Discord's client.
+    Double(Arc<str>),
 }
 
 /// A picture over a span that moves: a custom emoji that plays. The piece
@@ -772,7 +775,11 @@ impl<M> Widget<M, Theme, Renderer> for Piece<'_, M> {
                         ..mark
                     };
                     state.reported = Some(mark);
-                    shell.publish((self.on_select)(Select::Start(from, to, item)));
+                    let double = matches!(click.kind(), mouse::click::Kind::Double);
+                    shell.publish((self.on_select)(Select::Start(from, to, item.clone())));
+                    if double {
+                        shell.publish((self.on_select)(Select::Double(item)));
+                    }
                     shell.capture_event();
                 } else {
                     state.last_click = None;

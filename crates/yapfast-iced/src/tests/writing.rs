@@ -890,3 +890,22 @@ fn the_typing_line_has_its_own_strip_over_the_composer_and_never_covers_a_messag
         "on the line's strip: {note:?} {words:?}"
     );
 }
+
+/// A double click on a message of one's own edits it, as in Discord's
+/// client; one on someone else's, or on the one being edited, doesn't.
+#[test]
+fn a_double_click_on_ones_own_message_edits_it() {
+    use yapfast_iced_kit::piece::Select;
+    let (mut app, _folder) = preview();
+    let state = app.client.state();
+    let own = state.messages.iter().rev().find(|message| message.own && message.can_edit);
+    let other = state.messages.iter().rev().find(|message| !message.own);
+    let (own, other) = (own.expect("one's own").item.clone(), other.expect("another's").item.clone());
+    let _ = app.update(Message::Select(Select::Double(other.as_str().into())));
+    assert!(app.composer.editing.is_none(), "someone else's isn't edited");
+    let _ = app.update(Message::Select(Select::Double(own.as_str().into())));
+    assert_eq!(app.composer.editing.as_deref(), Some(own.as_str()), "one's own opens to edit");
+    app.composer.edit.reset("changed");
+    let _ = app.update(Message::Select(Select::Double(own.as_str().into())));
+    assert_eq!(app.composer.edit.text(), "changed", "a double click in the edit leaves it be");
+}

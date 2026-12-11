@@ -569,6 +569,9 @@ impl App {
                 let mut cx = crate::ctx::cx!(self);
                 self.forward.update(event, &mut cx)
             }
+            Message::Select(yapfast_iced_kit::piece::Select::Double(item)) => {
+                crate::edit::edit_on_double_click(self, &item)
+            }
             Message::Select(select) => {
                 crate::timeline::selection::select(self, select);
                 Task::none()

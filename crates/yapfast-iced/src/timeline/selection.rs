@@ -25,7 +25,9 @@ pub struct Sel {
 
 /// A piece's report: a press starts a selection, a drag moves its end.
 pub fn select(app: &mut crate::app::App, select: Select) {
-    let (Select::Start(mark, _, item) | Select::To(mark, item)) = &select;
+    let (Select::Start(mark, _, item) | Select::To(mark, item)) = &select else {
+        return;
+    };
     // A selection stays in the timeline it started in.
     let aside = mark.row >= crate::timeline::ASIDE;
     if let (Select::To(..), Some((from, _))) = (&select, &app.timeline.selection)
@@ -54,6 +56,7 @@ pub fn select(app: &mut crate::app::App, select: Select) {
             app.timeline.selection = Some((at, to));
             app.timeline.selecting = true;
         }
+        Select::Double(_) => {}
         Select::To(..) => {
             if app.timeline.selecting
                 && let Some((_, to)) = &mut app.timeline.selection

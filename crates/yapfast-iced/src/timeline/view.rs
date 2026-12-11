@@ -404,11 +404,21 @@ pub fn timeline_row<'a>(ctx: crate::ctx::Ctx<'a>, index: usize) -> Element<'a, M
             mark_inset,
         )
     };
-    whole = whole.push(
-        mouse_area(content)
-            .on_enter(Message::Timeline(Event::PointRow(look.item.clone(), true)))
-            .on_exit(Message::Timeline(Event::PointRow(look.item.clone(), false))),
-    );
+    let mut row_area = mouse_area(content)
+        .on_enter(Message::Timeline(Event::PointRow(look.item.clone(), true)))
+        .on_exit(Message::Timeline(Event::PointRow(look.item.clone(), false)));
+    // A double click beside its text, on a message of one's own, edits it
+    // (on the text, its piece reports one).
+    if message.own
+        && message.can_edit
+        && !message.deleted
+        && ctx.composer.editing.as_deref() != Some(&*look.item)
+    {
+        row_area = row_area.on_double_click(Message::Select(
+            yapfast_iced_kit::piece::Select::Double(look.item.clone()),
+        ));
+    }
+    whole = whole.push(row_area);
     if look.last {
         whole = whole.push(Space::new().height((TAIL - message_gap).max(0.0)));
     }
