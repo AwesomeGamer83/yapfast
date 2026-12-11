@@ -76,7 +76,9 @@ messages for newer, until it reaches the present; after a failure, each
 waits for its retry.
 
 A message shows the line above it (the reply it quotes, or who used the
-command it answers), the author line, its text, `(edited)`, its pictures,
+command it answers), the author line, its text ending in a muted
+`(edited)` once edited (on a line of its own after a block, and left out of
+copied text: `timeline::mark_edited`), its pictures,
 a file's card (its name and size), link previews and bots' cards (a bar of
 their colour, site, author, title, description, fields, pictures,
 thumbnail and footer; as wide as what's in it, up to 432 px, and a theme's

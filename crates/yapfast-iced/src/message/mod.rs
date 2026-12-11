@@ -213,7 +213,10 @@ pub fn message_content<'a>(
             .align_y(Alignment::Center),
         );
     }
-    let ink = if message.deleted || message.delivery != chat::Delivery::default() {
+    // MessageLoggerEnhanced's kept deletion shows in red, as it does there.
+    let ink = if message.deleted && message.item.starts_with("d:") {
+        theme.danger
+    } else if message.deleted || message.delivery != chat::Delivery::default() {
         theme.muted
     } else if message.notice.is_some() {
         theme.secondary
@@ -287,22 +290,7 @@ pub fn message_content<'a>(
         }
         content = content.push(container(earlier).padding(Padding::ZERO.top(2)));
     }
-    if message.deleted && message.item.starts_with("d:") {
-        content = content.push(
-            text("(deleted)")
-                .size(theme.type_size("small", 10.0))
-                .font(theme.font("small", REGULAR))
-                .color(theme.danger),
-        );
-    }
-    if message.edited && message.notice.is_none() && !editing {
-        content = content.push(
-            text("(edited)")
-                .size(theme.type_size("small", 10.0))
-                .font(theme.font("small", REGULAR))
-                .color(theme.muted),
-        );
-    }
+    // An edit's "(edited)" ends its text: see `timeline::mark_edited`.
     // Gravecord's Translate: the translation under the text.
     if let Some(translation) = ctx.state.translations.get(&message.item) {
         use yapfast_core::application::Translation;

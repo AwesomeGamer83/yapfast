@@ -2774,3 +2774,22 @@ fn only_a_replys_quote_jumps_to_its_message() {
     press(&mut app, -8.0);
     assert!(app.client.state().jump.is_some(), "on the quote");
 }
+
+/// An edited message says so after its last words, as Discord's client
+/// does, not on a line of its own.
+#[test]
+fn an_edited_message_says_so_after_its_words() {
+    let (mut app, _folder) = preview();
+    let words = "Nice, let's get a game going.";
+    change(&mut app, |state| {
+        let message = Arc::make_mut(&mut state.messages)
+            .iter_mut()
+            .find(|message| message.body == words)
+            .expect("the preview message");
+        Arc::make_mut(message).edited = true;
+    });
+    assert!(shows(&app, &format!("{words} (edited)")));
+    interact(&mut app, |ui| {
+        assert!(ui.find("(edited)").is_err(), "no line of its own");
+    });
+}

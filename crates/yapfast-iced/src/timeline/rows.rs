@@ -210,6 +210,7 @@ pub fn same_text(a: &ChatMessage, b: &ChatMessage) -> bool {
     }
     a.item == b.item
         && a.formatted == b.formatted
+        && a.edited == b.edited
         && a.body == b.body
         && a.mentions == b.mentions
         && a.emoji == b.emoji
@@ -246,6 +247,36 @@ pub fn message_body(
         markdown::with_emoji(&mut body, &message.emoji);
         markdown::link_emoji(&mut body, &message.emoji, crate::picker::drawn);
         body
+    }
+}
+
+/// An edited message's text, as the timeline shows it: "(edited)" after
+/// its last words in `muted`, or on a line of its own after a block or
+/// with no words, as Discord's client puts it. Copying its text leaves it
+/// out, as it isn't the message's.
+pub fn mark_edited(message: &ChatMessage, body: &mut Body, muted: u32) {
+    if !message.edited || message.notice.is_some() {
+        return;
+    }
+    let mark = markdown::Run {
+        text: " (edited)".into(),
+        color: Some(muted),
+        ..Default::default()
+    };
+    match body.parts.last_mut() {
+        Some(last) if last.shape == markdown::Shape::Text && !last.quoted => last.runs.push(mark),
+        _ => body.parts.push(markdown::Part {
+            shape: markdown::Shape::Text,
+            quoted: false,
+            quote_start: false,
+            quote_end: false,
+            margin: 0.0,
+            padding: 0.0,
+            runs: vec![markdown::Run {
+                text: "(edited)".into(),
+                ..mark
+            }],
+        }),
     }
 }
 
