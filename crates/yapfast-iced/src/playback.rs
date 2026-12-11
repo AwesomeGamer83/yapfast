@@ -41,8 +41,10 @@ const BAR_TALL: f32 = 24.0;
 #[derive(Default)]
 pub struct Playback {
     /// A voice message's volume is open over its mute, by its item, while
-    /// the pointer is on the button or the slider (counted, as they
-    /// overlap).
+    /// the pointer is on the button or the slider: [`ON_BUTTON`] and
+    /// [`ON_SLIDER`], each set as the pointer comes onto it and cleared as it
+    /// leaves. Flags rather than a count, so an enter heard twice (the
+    /// overlay coming changes what's under the pointer) can't keep it open.
     pub voice_volume: Option<(String, u8)>,
     /// The press that last took the keys for the voice messages' volume:
     /// a drag of its slider asks for them once.
@@ -53,10 +55,24 @@ pub struct Playback {
     /// milliseconds.
     pub clip_time: Option<u64>,
     /// A message's video full screen; the size its cell asked for its
-    /// frames at; the pointer on its volume's button or slider.
+    /// frames at; the pointer on its volume's button or slider, as
+    /// [`ON_BUTTON`] and [`ON_SLIDER`] flags.
     pub clip_full: bool,
     pub clip_cell: (u32, u32),
     pub clip_volume: u8,
+}
+
+/// The pointer is on a volume's button, or on its slider over it.
+pub const ON_BUTTON: u8 = 1;
+pub const ON_SLIDER: u8 = 2;
+
+/// `hovered` with `part` set as the pointer `entered` it, or cleared.
+fn hover(hovered: u8, part: u8, entered: bool) -> u8 {
+    if entered {
+        hovered | part
+    } else {
+        hovered & !part
+    }
 }
 
 /// What a voice message's card asks for.
@@ -77,7 +93,7 @@ pub enum Event {
     /// over it, or left.
     Volume(f32),
     Turn(f32),
-    VolumeHover(String, bool),
+    VolumeHover(String, u8, bool),
 }
 
 /// What a video's cell asks for.
@@ -93,7 +109,7 @@ pub enum Clip {
     /// Play it this loud, from 0 to 1; the pointer came onto the volume's
     /// button or its slider, or left.
     Volume(f32),
-    VolumeHover(bool),
+    VolumeHover(u8, bool),
     /// A wheel's steps over the volume's button or slider, up or down
     /// below zero.
     Turn(f32),
@@ -212,17 +228,13 @@ pub fn voice_event(app: &mut App, event: Event) -> Task<Message> {
             }
             turn_voice(app, steps * VOICE_TURN);
         }
-        Event::VolumeHover(item, entered) => {
-            let count = match &app.playback.voice_volume {
-                Some((open, count)) if *open == item => *count,
+        Event::VolumeHover(item, part, entered) => {
+            let hovered = match &app.playback.voice_volume {
+                Some((open, hovered)) if *open == item => *hovered,
                 _ => 0,
             };
-            let count = if entered {
-                count.saturating_add(1)
-            } else {
-                count.saturating_sub(1)
-            };
-            app.playback.voice_volume = (count > 0).then_some((item, count));
+            let hovered = hover(hovered, part, entered);
+            app.playback.voice_volume = (hovered != 0).then_some((item, hovered));
             return Task::none();
         }
         Event::Point(item, entered) => {
@@ -314,12 +326,8 @@ pub fn clip_event(app: &mut App, clip: Clip) -> Task<Message> {
             app.client
                 .dispatch(Action::Video(VideoCommand::Volume(turned.clamp(0.0, 1.0))));
         }
-        Clip::VolumeHover(entered) => {
-            app.playback.clip_volume = if entered {
-                app.playback.clip_volume.saturating_add(1)
-            } else {
-                app.playback.clip_volume.saturating_sub(1)
-            };
+        Clip::VolumeHover(part, entered) => {
+            app.playback.clip_volume = hover(app.playback.clip_volume, part, entered);
             return Task::none();
         }
         // Full screen, its pictures come at the viewer's size; back in
@@ -526,7 +534,7 @@ pub fn voice_card<'a>(
         .playback
         .voice_volume
         .as_ref()
-        .is_some_and(|(open, count)| open == item && *count > 0);
+        .is_some_and(|(open, hovered)| open == item && *hovered != 0);
     if ctx.pointed.voice.as_ref() == Some(item)
         || volume_open
         || ctx.layout.animate() == crate::layout::Animate::Never
@@ -573,8 +581,8 @@ pub fn voice_card<'a>(
         .centred()
         .gap(0.0);
         let mute = mouse_area(slot)
-            .on_enter(Message::Voice(Event::VolumeHover(item.clone(), true)))
-            .on_exit(Message::Voice(Event::VolumeHover(item.clone(), false)));
+            .on_enter(Message::Voice(Event::VolumeHover(item.clone(), ON_BUTTON, true)))
+            .on_exit(Message::Voice(Event::VolumeHover(item.clone(), ON_BUTTON, false)));
         card = card.push(row![speed, mute].spacing(4).align_y(Alignment::Center));
     }
     let ground = theme.sidebar;
@@ -633,8 +641,8 @@ fn voice_volume_slider<'a>(
     // Down to the button, so the pointer stays on it on the way.
     let reach = container(boxed).padding(Padding::ZERO.bottom(VOICE_GAP));
     mouse_area(reach)
-        .on_enter(Message::Voice(Event::VolumeHover(item.to_owned(), true)))
-        .on_exit(Message::Voice(Event::VolumeHover(item.to_owned(), false)))
+        .on_enter(Message::Voice(Event::VolumeHover(item.to_owned(), ON_SLIDER, true)))
+        .on_exit(Message::Voice(Event::VolumeHover(item.to_owned(), ON_SLIDER, false)))
         .on_scroll(|delta| Message::Voice(Event::Turn(turned(delta))))
         .into()
 }
@@ -932,8 +940,8 @@ fn media_bar<'a>(
         let mute = crate::popover::Popover::new(mute, slider, crate::popover::Side::Above).gap(0.0);
         bar = bar.push(
             mouse_area(container(mute).width(CLIP_BUTTON))
-                .on_enter(Message::Clip(Clip::VolumeHover(true)))
-                .on_exit(Message::Clip(Clip::VolumeHover(false)))
+                .on_enter(Message::Clip(Clip::VolumeHover(ON_BUTTON, true)))
+                .on_exit(Message::Clip(Clip::VolumeHover(ON_BUTTON, false)))
                 .on_scroll(|delta| Message::Clip(Clip::Turn(turned(delta)))),
         );
     }
@@ -999,8 +1007,8 @@ fn volume_slider<'a>(video: &'a yapfast_core::chat::Video) -> Element<'a, Messag
     let reach = container(boxed).padding(Padding::ZERO.bottom(VOLUME_GAP));
     mouse_area(reach)
         .on_press(Message::Nothing)
-        .on_enter(Message::Clip(Clip::VolumeHover(true)))
-        .on_exit(Message::Clip(Clip::VolumeHover(false)))
+        .on_enter(Message::Clip(Clip::VolumeHover(ON_SLIDER, true)))
+        .on_exit(Message::Clip(Clip::VolumeHover(ON_SLIDER, false)))
         .on_scroll(|delta| Message::Clip(Clip::Turn(turned(delta))))
         .into()
 }

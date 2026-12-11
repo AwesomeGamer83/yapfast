@@ -217,12 +217,40 @@ fn a_voice_messages_volume_opens_over_its_mute_and_the_wheel_turns_it() {
     assert!((volume(&app) - 0.3).abs() < 0.001);
     // The button and the slider over it overlap: it stays open until the
     // pointer has left both.
-    let _ = crate::playback::voice_event(&mut app, Event::VolumeHover("v".into(), true));
-    let _ = crate::playback::voice_event(&mut app, Event::VolumeHover("v".into(), true));
-    let _ = crate::playback::voice_event(&mut app, Event::VolumeHover("v".into(), false));
+    use crate::playback::{ON_BUTTON, ON_SLIDER};
+    let hover = |app: &mut crate::app::App, part: u8, entered: bool| {
+        let _ = crate::playback::voice_event(app, Event::VolumeHover("v".into(), part, entered));
+    };
+    hover(&mut app, ON_BUTTON, true);
+    hover(&mut app, ON_SLIDER, true);
+    hover(&mut app, ON_BUTTON, false);
     assert!(app.playback.voice_volume.is_some());
-    let _ = crate::playback::voice_event(&mut app, Event::VolumeHover("v".into(), false));
+    hover(&mut app, ON_SLIDER, false);
     assert!(app.playback.voice_volume.is_none());
+    // An enter heard twice, as the slider coming over the button can make
+    // it, still closes on the one leave.
+    hover(&mut app, ON_BUTTON, true);
+    hover(&mut app, ON_BUTTON, true);
+    hover(&mut app, ON_BUTTON, false);
+    assert!(app.playback.voice_volume.is_none(), "not stuck open");
+}
+
+/// A video's volume slider hides as the pointer leaves it and its button,
+/// however many times each said the pointer came.
+#[test]
+fn a_videos_volume_hides_as_the_pointer_leaves() {
+    use crate::playback::{Clip, ON_BUTTON, ON_SLIDER};
+    let (mut app, _folder) = preview();
+    let hover = |app: &mut crate::app::App, part: u8, entered: bool| {
+        let _ = app.update(crate::app::Message::Clip(Clip::VolumeHover(part, entered)));
+    };
+    hover(&mut app, ON_BUTTON, true);
+    hover(&mut app, ON_BUTTON, true);
+    hover(&mut app, ON_SLIDER, true);
+    hover(&mut app, ON_BUTTON, false);
+    assert_ne!(app.playback.clip_volume, 0, "on the slider");
+    hover(&mut app, ON_SLIDER, false);
+    assert_eq!(app.playback.clip_volume, 0, "hidden");
 }
 
 /// A picture placed `placement`, `side` px square, at example.com.
@@ -801,7 +829,7 @@ fn a_voice_messages_volume_takes_the_arrows_and_page_keys_until_escape() {
             keyboard::Modifiers::default(),
         ));
     };
-    let _ = crate::playback::voice_event(&mut app, Event::VolumeHover("i0".into(), true));
+    let _ = crate::playback::voice_event(&mut app, Event::VolumeHover("i0".into(), crate::playback::ON_BUTTON, true));
     let _ = crate::playback::voice_event(&mut app, Event::Volume(0.5));
     press(&mut app, key::Named::ArrowUp);
     assert!((volume(&app) - 0.55).abs() < 0.001, "{}", volume(&app));
@@ -861,7 +889,7 @@ fn a_voice_messages_volume_takes_presses_over_the_text_above() {
             .any(|message| matches!(message, Message::Timeline(_)))
     };
     assert!(timeline(&clicked(&app, over, iced::mouse::Button::Left)));
-    let _ = crate::playback::voice_event(&mut app, Event::VolumeHover("i0".into(), true));
+    let _ = crate::playback::voice_event(&mut app, Event::VolumeHover("i0".into(), crate::playback::ON_BUTTON, true));
     let pressed = clicked(&app, over, iced::mouse::Button::Left);
     assert!(
         pressed

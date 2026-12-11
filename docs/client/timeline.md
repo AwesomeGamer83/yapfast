@@ -164,7 +164,9 @@ slash command, where one may write, is written in the composer
   mapping as a watched stream's do (`video::Sources::clip`). While the
   pointer is on it, or it's paused, a bar along its foot plays or pauses
   it, shows its time, moves through it and mutes it; a volume slider rises
-  over the mute button under the pointer, the wheel over either turning it
+  over the mute button under the pointer and hides as the pointer leaves
+  both (a flag for each, set as the pointer comes and cleared as it goes,
+  so an enter heard twice can't hold it open), the wheel over either turning it
   5 % a step (a touchpad by the part of a step it moved, a turn sideways
   not at all), and the last button shows it full screen in the viewer
   (`viewer::Viewer`), its name, Save and Exit full screen above it and the
