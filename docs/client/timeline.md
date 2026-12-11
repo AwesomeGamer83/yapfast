@@ -252,7 +252,9 @@ slash command, where one may write, is written in the composer
   Forward, Copy text, Copy selection, End Poll Now (asked about in the poll's card), Pin or
   Unpin, Mark Unread, Copy Message Link, Delete and Copy Message ID.
   A double left click selects a word and a triple left click selects a
-  line of text. Dragging with the left button selects across messages,
+  line of text. A double click on a message also edits it when it's one's
+  own and may be edited, and replies to it when it's someone else's and
+  may be replied to; one on a button, link or picture in it does neither. Dragging with the left button selects across messages,
   and the selection highlight shows over inline code.
   A right click on a link in its text adds Copy Link and Open Link, with
   the web address the link goes to, which a masked link's words don't say;

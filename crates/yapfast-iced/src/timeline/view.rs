@@ -407,10 +407,12 @@ pub fn timeline_row<'a>(ctx: crate::ctx::Ctx<'a>, index: usize) -> Element<'a, M
     let mut row_area = mouse_area(content)
         .on_enter(Message::Timeline(Event::PointRow(look.item.clone(), true)))
         .on_exit(Message::Timeline(Event::PointRow(look.item.clone(), false)));
-    // A double click beside its text, on a message of one's own, edits it
-    // (on the text, its piece reports one).
-    if message.own
-        && message.can_edit
+    // A double click beside its text, on a message of one's own, edits
+    // it; on someone else's, replies to it (on the text, its piece
+    // reports one).
+    let edits = message.own && message.can_edit;
+    let replies = !message.own && message.can_reply;
+    if (edits || replies)
         && !message.deleted
         && ctx.composer.editing.as_deref() != Some(&*look.item)
     {

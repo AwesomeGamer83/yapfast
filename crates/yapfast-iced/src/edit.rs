@@ -37,17 +37,23 @@ pub fn begin_edit(app: &mut App, item: String) -> Task<Message> {
 
 /// A double click on a message: one of one's own that may be edited, not
 /// deleted and not already being edited, opens to edit, its word's
-/// selection let go. Anyone else's keeps the word selected.
+/// selection let go. Anyone else's that may be replied to is, keeping
+/// the word selected; one of one's own is never replied to this way.
 pub fn edit_on_double_click(app: &mut App, item: &str) -> Task<Message> {
     if app.composer.editing.as_deref() == Some(item) {
         return Task::none();
     }
-    let editable = app
-        .client
-        .state()
-        .message(item)
-        .is_some_and(|message| message.own && message.can_edit && !message.deleted);
-    if !editable {
+    let Some(message) = app.client.state().message(item) else {
+        return Task::none();
+    };
+    let (own, editable) = (message.own, message.can_edit && !message.deleted);
+    let replies = !own && message.can_reply && !message.deleted;
+    if replies {
+        // Someone else's message: replied to, as the hover bar's Reply.
+        app.client.dispatch(Action::Reply(item.to_owned()));
+        return Task::batch([app.sync(), crate::composer::refocus(app)]);
+    }
+    if !(own && editable) {
         return Task::none();
     }
     app.timeline.selection = None;

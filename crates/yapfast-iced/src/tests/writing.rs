@@ -892,7 +892,8 @@ fn the_typing_line_has_its_own_strip_over_the_composer_and_never_covers_a_messag
 }
 
 /// A double click on a message of one's own edits it, as in Discord's
-/// client; one on someone else's, or on the one being edited, doesn't.
+/// client, and one on someone else's replies to it; one on the message
+/// being edited does neither.
 #[test]
 fn a_double_click_on_ones_own_message_edits_it() {
     use yapfast_iced_kit::piece::Select;
@@ -903,8 +904,18 @@ fn a_double_click_on_ones_own_message_edits_it() {
     let (own, other) = (own.expect("one's own").item.clone(), other.expect("another's").item.clone());
     let _ = app.update(Message::Select(Select::Double(other.as_str().into())));
     assert!(app.composer.editing.is_none(), "someone else's isn't edited");
+    assert!(
+        crate::composer::reply_bar_info(app.client.state().compose()).is_some(),
+        "but replied to"
+    );
+    app.client
+        .dispatch(yapfast_core::application::Action::CancelCompose);
     let _ = app.update(Message::Select(Select::Double(own.as_str().into())));
     assert_eq!(app.composer.editing.as_deref(), Some(own.as_str()), "one's own opens to edit");
+    assert!(
+        crate::composer::reply_bar_info(app.client.state().compose()).is_none(),
+        "and isn't replied to"
+    );
     app.composer.edit.reset("changed");
     let _ = app.update(Message::Select(Select::Double(own.as_str().into())));
     assert_eq!(app.composer.edit.text(), "changed", "a double click in the edit leaves it be");
