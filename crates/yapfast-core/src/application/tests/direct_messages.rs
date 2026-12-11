@@ -208,13 +208,15 @@ fn discord_dms_list_with_their_pictures_and_read_once_read() {
                 people: 2,
                 unread: true,
                 mentions: 2,
+                person: Some("2".into()),
                 ..Default::default()
             }),
             Arc::new(Conversation {
                 id: "31".into(),
                 name: "Weekend".into(),
                 group: true,
-                people: 3,
+                // Down to one other person: still a group.
+                people: 2,
                 ..Default::default()
             }),
         ],
@@ -239,7 +241,7 @@ fn discord_dms_list_with_their_pictures_and_read_once_read() {
         .collect();
     assert_eq!(
         listed,
-        [("discord:@me:30", 2, 2), ("discord:@me:31", 3, 0)],
+        [("discord:@me:30", 2, 2), ("discord:@me:31", 2, 0)],
         "Discord's order, after the Matrix DMs"
     );
     let effects = app.dispatch(Action::SelectRoom("discord:@me:30".into()));
@@ -262,7 +264,7 @@ fn discord_dms_list_with_their_pictures_and_read_once_read() {
     assert!(app.state.can_write(), "Discord DMs don't need Matrix trust");
     assert!(!app.state.lists_members(), "a DM lists no members");
     app.dispatch(Action::SelectRoom("discord:@me:31".into()));
-    assert!(app.state.lists_members(), "a group DM does");
+    assert!(app.state.lists_members(), "a group DM does, however few it holds");
 }
 
 #[test]

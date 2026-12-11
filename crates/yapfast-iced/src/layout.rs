@@ -92,6 +92,7 @@ pub struct Layout {
     /// default (the open place open, the rest closed), by server id, or
     /// [`crate::sidebar::tree::DMS`] for the direct messages.
     pub tree_open: BTreeMap<String, bool>,
+    /// The header's member list toggle hid the list in servers' channels.
     pub members_hidden: bool,
     /// Copy ID shows in menus, as Discord's Developer Mode.
     pub developer_mode: bool,
@@ -174,6 +175,8 @@ pub struct Layout {
     /// A DM call's panel height, dragged by its bottom edge; none for the
     /// share of the room it takes by itself.
     pub dm_call_height: Option<f32>,
+    /// The same, in group DMs, which Discord's client keeps apart.
+    pub group_members_hidden: bool,
     /// Where the incoming call's card was dragged, as shares of the room
     /// around it across and down (0.5 centred), so it stays in the window
     /// whatever its size; none for the centre.

@@ -1958,3 +1958,25 @@ fn favorites_keep_saved_category_order_and_open_real_conversations() {
         }
     )));
 }
+
+/// The header's member list toggle is kept, in servers and in group DMs
+/// apart, as Discord's client keeps them.
+#[test]
+fn the_member_list_toggle_is_kept_for_servers_and_group_dms_apart() {
+    let (mut app, _folder) = preview();
+    app.window.width = 1400.0;
+    let direct = app.header.direct;
+    assert!(app.header.members_available || direct);
+    let _ = app.update(Message::Members(crate::members::Event::Toggle));
+    let (hidden, other) = if direct {
+        (app.layout.group_members_hidden, app.layout.members_hidden)
+    } else {
+        (app.layout.members_hidden, app.layout.group_members_hidden)
+    };
+    assert!(hidden && !other, "only this kind of place's");
+    assert!(!crate::header::members_shown(&app));
+    let saved = crate::layout::Layout::read(app.client.root());
+    assert!(saved.members_hidden || saved.group_members_hidden, "kept");
+    let _ = app.update(Message::Members(crate::members::Event::Toggle));
+    assert!(!crate::header::members_hidden(&app));
+}

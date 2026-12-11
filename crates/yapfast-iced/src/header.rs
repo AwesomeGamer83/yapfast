@@ -220,13 +220,23 @@ pub const MEMBERS_MIN_WINDOW: f32 = 1000.0;
 /// Whether the member list shows beside the timeline.
 pub fn members_shown(app: &App) -> bool {
     app.header.members_available
-        && !app.roster.hidden
+        && !members_hidden(app)
         // As Discord: a window too narrow to keep the conversation a
         // usable width hides the list, until the header's button opens
         // it there.
         && (app.window.width >= MEMBERS_MIN_WINDOW || app.roster.narrow_open)
         && !crate::thread::aside_shown(app)
         && !crate::search::search_shown(app)
+}
+
+/// Whether the header's toggle hid the member list here: in group DMs and
+/// in servers apart, each kept in the layout.
+pub fn members_hidden(app: &App) -> bool {
+    if app.header.direct {
+        app.layout.group_members_hidden
+    } else {
+        app.layout.members_hidden
+    }
 }
 
 /// Discord's small round dot between a name and its topic, with room

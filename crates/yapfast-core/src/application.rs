@@ -1241,9 +1241,19 @@ impl AppState {
 
     /// Text channels and group DMs list their members; voice channels and
     /// one-to-one DMs don't.
+    ///
+    /// A group DM lists them however few it holds, as Discord's client
+    /// does; a one-to-one DM, whose other person a Discord DM names, has
+    /// its profile instead.
     pub fn lists_members(&self) -> bool {
-        self.selected_room()
-            .is_some_and(|room| !room.voice && !room.forum && !(room.direct && room.members <= 2))
+        self.selected_room().is_some_and(|room| {
+            let one_to_one = room.direct
+                && match room.network {
+                    crate::network::Network::Discord => room.person.is_some(),
+                    _ => room.members <= 2,
+                };
+            !room.voice && !room.forum && !one_to_one
+        })
     }
 
     /// The open one-to-one DM, whose other person has a profile.
