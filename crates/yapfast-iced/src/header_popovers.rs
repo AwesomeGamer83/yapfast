@@ -115,13 +115,17 @@ impl Popovers {
                     cx.dispatch(Action::ShowThreads(true));
                 }
             }
-            Event::AddPeople => {
+            Event::AddPeople | Event::NewGroup => {
                 let open = people_open(cx.state());
                 self.close(cx);
                 if !open {
                     self.right = right;
                     self.people_query.clear();
-                    cx.dispatch(Action::OpenAddPeople);
+                    cx.dispatch(if matches!(event, Event::NewGroup) {
+                        Action::OpenNewGroup
+                    } else {
+                        Action::OpenAddPeople
+                    });
                 }
             }
             Event::Topic => {
@@ -266,10 +270,7 @@ impl Popovers {
     }
 
     fn people_sync(&mut self, state: &AppState) {
-        let picker = state
-            .add_people
-            .as_ref()
-            .filter(|picker| state.selected.as_ref() == Some(&picker.room));
+        let picker = state.add_people.as_ref().filter(|_| people_open(state));
         let Some(picker) = picker else {
             if self.people_shown.take().is_some() {
                 self.people = Vec::new();
@@ -308,12 +309,12 @@ fn pins_open(state: &AppState) -> bool {
         .is_some_and(|pins| state.selected.as_ref() == Some(&pins.room))
 }
 
-/// Whether Select Friends shows for the open conversation.
+/// Whether Select Friends shows: for the open conversation, or for a new
+/// DM, whatever is open.
 fn people_open(state: &AppState) -> bool {
-    state
-        .add_people
-        .as_ref()
-        .is_some_and(|picker| state.selected.as_ref() == Some(&picker.room))
+    state.add_people.as_ref().is_some_and(|picker| {
+        picker.room.is_empty() || state.selected.as_ref() == Some(&picker.room)
+    })
 }
 
 /// The topic in full, while it shows: whose, where its line was, and its
@@ -355,6 +356,9 @@ pub enum Event {
     Pins,
     Threads,
     AddPeople,
+    /// The DM list heading's Create DM: the same picker, for a new DM or
+    /// group DM of the friends chosen.
+    NewGroup,
     /// The header's line of a channel's topic was clicked.
     Topic,
     Close,
@@ -388,10 +392,15 @@ pub fn popover_event(app: &mut App, event: Event) -> Task<Message> {
         };
         return crate::place_menus::open_thread_more(app, &room, app.pressed.get());
     }
-    let right = header_button(app).map_or(
-        app.pressed.get().x + crate::header::BUTTON / 2.0,
-        |button| button.x + button.width,
-    );
+    // The DM list's Create DM opens beside the list, to its right.
+    let right = if matches!(event, Event::NewGroup) {
+        crate::conversation::chat_left(app) + MARGIN + PEOPLE_WIDTH
+    } else {
+        header_button(app).map_or(
+            app.pressed.get().x + crate::header::BUTTON / 2.0,
+            |button| button.x + button.width,
+        )
+    };
     let under = app.call.spot.get();
     let mut cx = crate::ctx::cx!(app);
     app.popovers.update(event, right, under, &mut cx)
@@ -1054,6 +1063,12 @@ impl<'a> View<'a> {
         }
         let label = if picker.adding {
             "Adding..."
+        } else if picker.room.is_empty() {
+            if chosen > 1 {
+                "Create Group DM"
+            } else {
+                "Create DM"
+            }
         } else if state.one_to_one().is_some() {
             "Create Group DM"
         } else {

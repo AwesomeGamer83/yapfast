@@ -1375,3 +1375,31 @@ fn someone_typing_in_a_dm_shows_as_it_opens() {
         [("Annie", true), (" is typing...", false)]
     );
 }
+
+/// The DM list heading's Create DM picks friends for a new DM, whatever is
+/// open: any friend, up to nine besides this account, made into a group by
+/// Discord; the open DM is left as it is.
+#[test]
+#[cfg(feature = "discord")]
+fn create_dm_makes_a_group_of_any_friends() {
+    let mut app = discord_dms(vec![]);
+    app.dispatch(Action::SelectRoom("discord:@me:30".into()));
+    app.dispatch(Action::OpenNewGroup);
+    let ids: Vec<&str> = app
+        .state
+        .addable_friends()
+        .iter()
+        .map(|friend| friend.id.as_str())
+        .collect();
+    assert_eq!(ids, ["2", "3", "4"], "Annie too, though her DM is open");
+    assert_eq!(app.state.group_room(), 9);
+    app.dispatch(Action::ChoosePerson("3".into()));
+    app.dispatch(Action::ChoosePerson("4".into()));
+    assert!(matches!(
+        app.dispatch(Action::AddPeople).as_slice(),
+        [Effect::Backend(Command::Discord(DiscordCommand::AddToGroup { room: None, users }))]
+            if users == &["3".to_owned(), "4".to_owned()]
+    ));
+    app.apply(Event::GroupChanged(Ok("discord:@me:40".into())));
+    assert!(app.state.add_people.is_none());
+}

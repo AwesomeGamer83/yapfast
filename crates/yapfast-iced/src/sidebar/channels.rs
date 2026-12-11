@@ -152,8 +152,8 @@ impl<'a> super::View<'a> {
                     .look
                     .icon_button(
                         Icon::UserPlus,
-                        "Add a friend",
-                        Message::Friends(crate::friends::Event::OpenAdd)
+                        "Create DM",
+                        Message::Popover(crate::header_popovers::Event::NewGroup)
                     )
                     .size(24.0, 16)
                     .below(),

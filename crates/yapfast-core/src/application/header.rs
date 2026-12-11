@@ -176,6 +176,18 @@ impl Application {
         vec![]
     }
 
+    /// The picker from the DM list's heading, which makes a new DM of the
+    /// friends chosen, as Discord's Create DM.
+    pub(super) fn open_new_group(&mut self) -> Vec<Effect> {
+        if self.state.preview || self.state.discord_user.is_none() || !self.state.discord_online {
+            return vec![];
+        }
+        self.state.pins = None;
+        self.state.group_edit = None;
+        self.state.add_people = Some(AddPeople::default());
+        vec![]
+    }
+
     pub(super) fn choose_person(&mut self, user: String) -> Vec<Effect> {
         let room = self.state.group_room();
         let Some(picker) = self
@@ -199,7 +211,16 @@ impl Application {
     /// group of them and its other person, as Discord's client does; the
     /// DM itself stays as it was.
     pub(super) fn add_people(&mut self) -> Vec<Effect> {
-        let person = self.state.one_to_one().and_then(|room| room.person.clone());
+        let new = self
+            .state
+            .add_people
+            .as_ref()
+            .is_some_and(|picker| picker.room.is_empty());
+        let person = self
+            .state
+            .one_to_one()
+            .and_then(|room| room.person.clone())
+            .filter(|_| !new);
         let Some(picker) = self
             .state
             .add_people
@@ -211,6 +232,10 @@ impl Application {
         picker.adding = true;
         picker.error = None;
         let command = match person {
+            None if new => DiscordCommand::AddToGroup {
+                room: None,
+                users: picker.chosen.clone(),
+            },
             Some(person) => DiscordCommand::AddToGroup {
                 room: None,
                 users: std::iter::once(person)

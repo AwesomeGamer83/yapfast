@@ -942,3 +942,18 @@ fn clicking_a_group_dm_header_opens_edit_group() {
     escape(&mut app);
     assert!(app.client.state().group_edit.is_none());
 }
+
+/// The picker for a new DM, from the DM list's heading, shows whatever is
+/// open, and says Create DM for one friend.
+#[test]
+fn a_new_dms_picker_shows_whatever_is_open() {
+    let (mut app, _folder) = preview();
+    change(&mut app, |state| {
+        state.add_people = Some(yapfast_core::application::AddPeople::default());
+    });
+    assert!(shows(&app, "Select Friends"));
+    assert!(shows(&app, "You can add 9 more friends."));
+    assert!(shows(&app, "Create DM"));
+    escape(&mut app);
+    assert!(app.client.state().add_people.is_none());
+}

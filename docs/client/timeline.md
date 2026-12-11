@@ -23,7 +23,12 @@ headings, older ones loading as a scroll nears the end, Enter in its
 search finding threads by name, Create starting one, and a thread clicked
 opening in its place (with Shift beside the channel). Select Friends
 picks friends to add to a DM, saying how many more the group can take,
-Create Group DM or Add to Group adding them. A Discord group DM's icon
+Create Group DM or Add to Group adding them. The DM list heading's
+person+ button, Create DM, opens the same picker beside the list,
+whatever is open: every friend is offered, up to nine besides this
+account, and Create DM (Create Group DM for more than one) has Discord
+make the DM, which opens once listed. Add Friend stays on the Friends
+screen's header. A Discord group DM's icon
 and name in the header are one button, as Discord's are, which opens
 Edit Group, a dialog (see [dialogs](dialogs.md)) rather than a popover.
 A thread open in its place has the header's More, its menu as the

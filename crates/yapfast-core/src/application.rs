@@ -407,7 +407,9 @@ pub struct VoiceRecording {
 }
 
 /// Adding friends to a DM, while the picker is open: to a one-to-one DM
-/// it makes a new group, with the other person too.
+/// it makes a new group, with the other person too. With no room, opened
+/// from the DM list's heading, it makes a DM of those chosen: one friend's
+/// own, or a group of several.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AddPeople {
     pub room: String,
@@ -1920,7 +1922,16 @@ impl AppState {
     /// How many more people the friends picker may choose: a group holds
     /// [`GROUP_LIMIT`].
     pub fn group_room(&self) -> usize {
-        let members = self.selected_room().map_or(0, |room| room.members.max(2));
+        let new = self
+            .add_people
+            .as_ref()
+            .is_some_and(|picker| picker.room.is_empty());
+        // A new group holds this account too.
+        let members = if new {
+            1
+        } else {
+            self.selected_room().map_or(0, |room| room.members.max(2))
+        };
         GROUP_LIMIT.saturating_sub(members as usize)
     }
 
@@ -1931,7 +1942,12 @@ impl AppState {
             return vec![];
         };
         let query = picker.query.trim().to_lowercase();
-        let present = self.dm_people();
+        // A new group's picker offers every friend.
+        let present = if picker.room.is_empty() {
+            HashSet::new()
+        } else {
+            self.dm_people()
+        };
         self.friends
             .iter()
             .filter(|friend| !present.contains(friend.id.as_str()))
@@ -2566,6 +2582,9 @@ pub enum Action {
     /// Open the picker that adds friends to the selected DM, look among
     /// them, choose a friend or unchoose them, add those chosen, or close it.
     OpenAddPeople,
+    /// Open the same picker from the DM list's heading, for a new DM or
+    /// group DM of the friends chosen, whatever is open.
+    OpenNewGroup,
     AddPeopleQuery(String),
     ChoosePerson(String),
     AddPeople,
@@ -4607,6 +4626,7 @@ impl Application {
                 vec![]
             }
             Action::OpenAddPeople => self.open_add_people(),
+            Action::OpenNewGroup => self.open_new_group(),
             Action::AddPeopleQuery(query) => {
                 if let Some(picker) = &mut self.state.add_people {
                     picker.query = query;
