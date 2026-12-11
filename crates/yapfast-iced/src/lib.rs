@@ -147,6 +147,7 @@ mod typing;
 mod unreads;
 mod updates;
 mod uploads;
+mod wave;
 mod video;
 use yapfast_iced_kit::viewer;
 use yapfast_iced_kit::widgets;

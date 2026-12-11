@@ -1617,6 +1617,9 @@ impl<'a, M: Clone + 'a> Slider<'a, M> {
             .into()
         };
         if inline && marks.is_empty() {
+            // On one line whatever the font: a wide one wrapped "100%"
+            // to show only "10".
+            let shown = shown.wrapping(text::Wrapping::None);
             return row![track, shown.width(64).align_x(Alignment::End)]
                 .spacing(8)
                 .align_y(Alignment::Center)

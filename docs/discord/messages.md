@@ -456,7 +456,9 @@ Yapfast is back, rather than showing an error.
   minutes). The microphone opens raw, skipping Windows' effects even where
   Settings lets calls have them, and nothing else processes it: no noise
   suppression, echo cancelling or automatic gain, which only calls apply. It shows live elapsed
-  time and waveform bars. Send sends it as it stands; Stop ends it and
+  time and a waveform across the bar's width (`wave.rs`: one widget draws
+  as many 3 px bars as fit, each the loudest of its stretch). Send sends it
+  as it stands; Stop, a pause button, ends it and
   keeps it in memory (`voice_recorder`'s draft) to play back as the item
   `#voice-draft`, through the voice message player and with the voice
   messages' volume, its slider beside the waveform; the player shares the
