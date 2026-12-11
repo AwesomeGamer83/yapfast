@@ -1225,21 +1225,39 @@ fn reply_line<'a>(
             ));
         }
     }
-    line = line.push(
-        container(ctx.inline_emoji_line(
-            &[],
-            &look.body.reply,
-            &reply.emoji,
-            Look {
-                size: theme.type_size("small", 13.0),
-                line_height: 18.0,
-                ink: theme.text,
-            },
-            REPLY_EMOJI,
-            true,
-        ))
-        .clip(true),
-    );
+    let small = theme.type_size("small", 13.0);
+    if reply.attachment && reply.body.is_empty() {
+        // As Discord's quote: the original is only files.
+        line = line.push(
+            text("Click to see attachment")
+                .size(small)
+                .font(iced::Font {
+                    style: iced::font::Style::Italic,
+                    ..theme.font("small", REGULAR)
+                })
+                .color(theme.secondary)
+                .wrapping(text::Wrapping::None),
+        );
+    } else {
+        line = line.push(
+            container(ctx.inline_emoji_line(
+                &[],
+                &look.body.reply,
+                &reply.emoji,
+                Look {
+                    size: small,
+                    line_height: 18.0,
+                    ink: theme.text,
+                },
+                REPLY_EMOJI,
+                true,
+            ))
+            .clip(true),
+        );
+    }
+    if reply.attachment {
+        line = line.push(ctx.look.glyph(Icon::Image, 16, theme.secondary));
+    }
     let line = container(line)
         .height(HEADER_LINE)
         .align_y(Alignment::Center);

@@ -1404,6 +1404,9 @@ pub struct Reply {
     pub color: Option<u32>,
     /// The author's server tag, which Discord's quote shows after the name.
     pub tag: Option<ServerTag>,
+    /// The original has files: the quote marks them, and says "Click to
+    /// see attachment" for an original without text.
+    pub attachment: bool,
 }
 
 /// Who used which Discord app command a message answers, as the line

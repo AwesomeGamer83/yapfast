@@ -493,6 +493,11 @@ impl Application {
                         emoji,
                         ..
                     }) => Some(Reply {
+                        attachment: self.state.message(&item).is_some_and(|original| {
+                            original.attachments.iter().any(|file| {
+                                file.placement == crate::chat::Placement::Message && !file.from_embed
+                            })
+                        }),
                         author,
                         avatar: self
                             .state

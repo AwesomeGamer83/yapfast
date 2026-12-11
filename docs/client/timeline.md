@@ -80,7 +80,9 @@ top asks for earlier history, and near the end of a window of older
 messages for newer, until it reaches the present; after a failure, each
 waits for its retry.
 
-A message shows the line above it (the reply it quotes, or who used the
+A message shows the line above it (the reply it quotes, which jumps to
+it; an original with files ends in a picture mark, and one of only files
+says *Click to see attachment*, as Discord's quote; or who used the
 command it answers), the author line, its text ending in a muted
 `(edited)` once edited (on a line of its own after a block, and left out of
 copied text: `timeline::mark_edited`), its pictures,

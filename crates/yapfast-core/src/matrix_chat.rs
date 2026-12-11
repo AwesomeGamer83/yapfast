@@ -2078,6 +2078,7 @@ async fn publish_timeline(
                             MsgLikeKind::Message(text) if own.as_deref().is_some_and(|own| calls_by_name(text, own)));
                     }
                     Reply {
+                        attachment: false,
                         author: display_name(&embedded.sender, &embedded.sender_profile),
                         avatar: None,
                         body: summary(&embedded.content),
@@ -2088,6 +2089,7 @@ async fn publish_timeline(
                     }
                 }
                 TimelineDetails::Error(_) => Reply {
+                    attachment: false,
                     author: String::new(),
                     avatar: None,
                     body: "The original message could not be loaded.".into(),
@@ -2106,6 +2108,7 @@ async fn publish_timeline(
                         });
                     }
                     Reply {
+                        attachment: false,
                         author: String::new(),
                         avatar: None,
                         body: "Loading the original message...".into(),

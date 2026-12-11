@@ -454,6 +454,10 @@ pub enum Reply {
         author_id: String,
         author: String,
         content: String,
+        /// The original has files, which Discord's quote says to click
+        /// to see when it has no text.
+        #[serde(default)]
+        attachment: bool,
     },
     Deleted,
     /// Discord didn't look the original up, as in the MESSAGE_UPDATE that
@@ -473,6 +477,9 @@ impl Reply {
             author_id: original["author"]["id"].as_str().unwrap_or_default().into(),
             author: author_name(original).into(),
             content: original["content"].as_str().unwrap_or_default().into(),
+            attachment: original["attachments"]
+                .as_array()
+                .is_some_and(|files| !files.is_empty()),
         }
     }
 
@@ -483,6 +490,7 @@ impl Reply {
             author_id: original.author_id.clone(),
             author: original.author.clone(),
             content: original.content.clone(),
+            attachment: original.has_files(),
         }
     }
 }
@@ -562,6 +570,14 @@ pub struct Reaction {
 }
 
 impl Message {
+    /// Whether it has files of its own, not an embed's pictures or a
+    /// sticker: what a reply's quote marks.
+    pub fn has_files(&self) -> bool {
+        self.attachments
+            .iter()
+            .any(|file| file.shown == Shown::Message && !file.from_embed)
+    }
+
     /// Whether it calls on this account, `me`, as Discord highlights it: by
     /// name, through one of its roles in a server it has `marks` in, or
     /// with @everyone or @here, unless its notification settings there
@@ -2956,6 +2972,26 @@ mod tests {
         assert_eq!(message.components[0].rows.len(), 1);
     }
 
+    /// A reply's quote knows the original has files, to say "Click to see
+    /// attachment" when it has no text.
+    #[test]
+    fn a_replys_quote_knows_the_original_has_files() {
+        let reply = |files: Value| {
+            parse(&json!({
+                "id": "2", "channel_id": "2", "type": 19, "content": "d",
+                "author": {"id": "3", "username": "ann"},
+                "message_reference": {"message_id": "1"},
+                "referenced_message": {"id": "1", "content": "",
+                    "author": {"id": "4", "username": "bo"}, "attachments": files},
+            }))
+            .unwrap()
+            .reply
+        };
+        let file = json!([{"filename": "a.png", "url": "https://cdn/a.png", "content_type": "image/png"}]);
+        assert!(matches!(reply(file), Some(Reply::Message { attachment: true, .. })));
+        assert!(matches!(reply(json!([])), Some(Reply::Message { attachment: false, .. })));
+    }
+
     #[test]
     fn sound_files_play_by_their_names() {
         let file = |name: &str, sized: bool| {
@@ -3024,6 +3060,7 @@ mod tests {
         assert_eq!(
             message.reply,
             Some(Reply::Message {
+                attachment: false,
                 id: "9".into(),
                 author_id: "2".into(),
                 author: "ann".into(),

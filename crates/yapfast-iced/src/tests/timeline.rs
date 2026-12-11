@@ -2793,3 +2793,27 @@ fn an_edited_message_says_so_after_its_words() {
         assert!(ui.find("(edited)").is_err(), "no line of its own");
     });
 }
+
+/// A reply to a message of only files says "Click to see attachment", as
+/// Discord's quote does, and clicking it jumps to the message.
+#[test]
+fn a_reply_to_only_files_says_click_to_see_attachment() {
+    let (mut app, _folder) = preview();
+    let answered = app.client.state().messages[0].item.clone();
+    change(&mut app, |state| {
+        let message = Arc::make_mut(&mut state.messages)
+            .iter_mut()
+            .find(|message| message.body == "Nice, let's get a game going.")
+            .expect("the preview message");
+        Arc::make_mut(message).reply = Some(yapfast_core::chat::Reply {
+            author: "Riley".into(),
+            item: Some(answered),
+            attachment: true,
+            ..Default::default()
+        });
+    });
+    interact(&mut app, |ui| {
+        ui.click("Click to see attachment").expect("the quote says so");
+    });
+    assert!(app.client.state().jump.is_some(), "and jumps to the message");
+}

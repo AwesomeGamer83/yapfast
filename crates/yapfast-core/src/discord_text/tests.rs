@@ -478,6 +478,7 @@ fn a_reply_keeps_its_original_through_an_update_that_leaves_it_out() {
         ..message("5", None)
     };
     let original = Reply::Message {
+        attachment: false,
         id: "4".into(),
         author_id: "2".into(),
         author: "ann".into(),
@@ -527,6 +528,7 @@ fn a_reply_on_screen_looks_its_original_up_once() {
     assert!(open.originals_wanted().is_empty(), "asked once");
     // The answer quotes it in every reply to it, and no other.
     let original = Reply::Message {
+        attachment: false,
         id: "1".into(),
         author_id: "2".into(),
         author: "ann".into(),

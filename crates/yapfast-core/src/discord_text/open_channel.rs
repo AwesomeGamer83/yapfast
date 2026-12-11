@@ -1837,6 +1837,7 @@ impl OpenChannel {
                         item: Some(format!("d:{id}")),
                         color: server.and_then(|server| discord.color(server, &original.author_id)),
                         tag: discord::server_tag(discord.server_tag(&original.author_id)),
+                        attachment: original.has_files(),
                     })
                 }),
                 attachments: pending
@@ -1979,6 +1980,7 @@ impl OpenChannel {
                 author_id,
                 author,
                 content,
+                attachment,
             } => {
                 let (body, emoji) = reply_snippet(discord, server, content);
                 Reply {
@@ -1989,9 +1991,11 @@ impl OpenChannel {
                     item: Some(format!("d:{id}")),
                     color: server.and_then(|server| discord.color(server, author_id)),
                     tag: discord::server_tag(discord.server_tag(author_id)),
+                    attachment: *attachment,
                 }
             }
             DiscordReply::Deleted => Reply {
+                attachment: false,
                 author: String::new(),
                 avatar: None,
                 body: "The original message was deleted.".into(),
@@ -2001,6 +2005,7 @@ impl OpenChannel {
                 tag: None,
             },
             DiscordReply::Unknown { id } => Reply {
+                attachment: false,
                 author: String::new(),
                 avatar: None,
                 body: if id.is_empty() || self.originals.get(id) == Some(&true) {
