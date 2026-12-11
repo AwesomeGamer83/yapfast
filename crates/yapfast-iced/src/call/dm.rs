@@ -40,7 +40,8 @@ const SHARE: f32 = 0.8;
 const SHARE_FOCUSED: f32 = 1.8;
 /// The incoming call's card, and how far under the window's top it shows.
 const INCOMING_WIDTH: f32 = 300.0;
-const INCOMING_TOP: f32 = 64.0;
+/// About its height, which keeps it whole in the window as it's placed.
+const INCOMING_HEIGHT: f32 = 290.0;
 
 /// The open DM, where it has calls.
 pub fn dm_call(app: &App) -> Option<&ChatRoom> {
@@ -82,6 +83,15 @@ fn panel_fit(room: f32, dragged: Option<f32>, focused: bool) -> f32 {
 #[cfg(test)]
 mod panel_tests {
     use super::*;
+
+    #[test]
+    fn the_incoming_card_stays_in_the_window_as_it_changes_size() {
+        let wide = iced::Size::new(1300.0, 890.0);
+        assert_eq!(incoming_share(wide, iced::Point::new(500.0, 300.0)), (0.5, 0.5));
+        assert_eq!(incoming_share(wide, iced::Point::new(-80.0, 5000.0)), (0.0, 1.0), "kept in");
+        let tiny = iced::Size::new(200.0, 100.0);
+        assert_eq!(incoming_share(tiny, iced::Point::new(40.0, 40.0)), (0.5, 0.5));
+    }
 
     #[test]
     fn a_dragged_panel_keeps_its_height_within_bounds() {
@@ -281,11 +291,54 @@ pub fn incoming_view(app: &App) -> Option<Element<'_, Message>> {
                 ..Default::default()
             }),
     );
+    // Dragged anywhere in the window; a double click centres it again.
+    let held = app.call.incoming_drag.is_some();
+    let card = iced::widget::mouse_area(card)
+        .on_press(Message::Call(Event::IncomingGrab))
+        .on_double_click(Message::Call(Event::IncomingReset))
+        .interaction(if held {
+            iced::mouse::Interaction::Grabbing
+        } else {
+            iced::mouse::Interaction::Grab
+        });
+    let corner = incoming_corner(app);
     Some(
-        container(column![Space::new().height(INCOMING_TOP), card])
-            .center_x(Length::Fill)
+        container(card)
+            .padding(Padding {
+                top: corner.y,
+                left: corner.x,
+                ..Padding::ZERO
+            })
+            .width(Length::Fill)
+            .height(Length::Fill)
             .into(),
     )
+}
+
+/// The room the incoming call's card has to move in a window of `window`.
+fn incoming_room(window: iced::Size) -> iced::Size {
+    iced::Size::new(
+        (window.width - INCOMING_WIDTH).max(0.0),
+        (window.height - INCOMING_HEIGHT).max(0.0),
+    )
+}
+
+/// Where the incoming call's card's top left corner is: where it was
+/// dragged, in the window as it is now, else the window's centre.
+pub fn incoming_corner(app: &App) -> iced::Point {
+    let (across, down) = app.layout.incoming_at.unwrap_or((0.5, 0.5));
+    let room = incoming_room(app.window);
+    iced::Point::new(
+        (room.width * across.clamp(0.0, 1.0)).round(),
+        (room.height * down.clamp(0.0, 1.0)).round(),
+    )
+}
+
+/// A corner dragged to `corner` as shares of the room, kept in the window.
+pub fn incoming_share(window: iced::Size, corner: iced::Point) -> (f32, f32) {
+    let room = incoming_room(window);
+    let share = |at: f32, room: f32| if room > 0.0 { (at / room).clamp(0.0, 1.0) } else { 0.5 };
+    (share(corner.x, room.width), share(corner.y, room.height))
 }
 
 /// What switching calls asks, while it asks: to leave the call this

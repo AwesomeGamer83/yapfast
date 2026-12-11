@@ -96,6 +96,9 @@ pub struct Call {
     /// A DM call panel's bottom edge is held: where the pointer took it
     /// and the panel's height then.
     pub panel_drag: Option<(f32, f32)>,
+    /// The incoming call's card is held: where the pointer took it, and
+    /// where its top left corner was then.
+    pub incoming_drag: Option<(Point, Point)>,
     /// The call was connected as the window last looked: it unmutes or
     /// deafens on joining once.
     pub ready: bool,
@@ -256,6 +259,10 @@ pub enum Event {
     PanelGrab,
     /// Its bottom edge double-clicked: back to the height it takes itself.
     PanelReset,
+    /// The incoming call's card pressed, to drag it.
+    IncomingGrab,
+    /// The card double-clicked: back to the window's centre.
+    IncomingReset,
     DragTo(Point),
     Drop,
 }
@@ -541,6 +548,30 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             crate::layout::store(app.client.root(), "dm_call_height", None::<f32>);
             app.call.stage_seen.set(None);
             crate::call::stage::place_videos(app);
+            return Task::none();
+        }
+        Event::IncomingGrab => {
+            let corner = crate::call::dm::incoming_corner(app);
+            app.call.incoming_drag = Some((app.pressed.get(), corner));
+            return Task::none();
+        }
+        Event::IncomingReset => {
+            app.call.incoming_drag = None;
+            app.layout.incoming_at = None;
+            crate::layout::store(app.client.root(), "incoming_at", None::<(f32, f32)>);
+            return Task::none();
+        }
+        Event::DragTo(at) if app.call.incoming_drag.is_some() => {
+            let (from, corner) = app.call.incoming_drag.unwrap_or_default();
+            app.layout.incoming_at = Some(crate::call::dm::incoming_share(
+                app.window,
+                corner + (at - from),
+            ));
+            return Task::none();
+        }
+        Event::Drop if app.call.incoming_drag.is_some() => {
+            app.call.incoming_drag = None;
+            crate::layout::store(app.client.root(), "incoming_at", app.layout.incoming_at);
             return Task::none();
         }
         Event::DragTo(at) if app.call.panel_drag.is_some() => {

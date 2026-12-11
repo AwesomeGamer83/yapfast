@@ -174,6 +174,10 @@ pub struct Layout {
     /// A DM call's panel height, dragged by its bottom edge; none for the
     /// share of the room it takes by itself.
     pub dm_call_height: Option<f32>,
+    /// Where the incoming call's card was dragged, as shares of the room
+    /// around it across and down (0.5 centred), so it stays in the window
+    /// whatever its size; none for the centre.
+    pub incoming_at: Option<(f32, f32)>,
     /// How wide the expression picker's edge was dragged.
     #[serde(alias = "gif_picker_width")]
     pub picker_width: Option<f32>,
