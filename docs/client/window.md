@@ -268,7 +268,9 @@ clipboard worker.
   each px squared, at most 12000), until the next press, a key or the
   wheel; held and moved away, until it's let go. The pointer's events go
   to nothing under it meanwhile, the press that ends it included, and a
-  circle with arrows marks the click. It scrolls the list found at the
+  circle with arrows takes the pointer's place and follows it, as a
+  browser's autoscroll cursor, its arrow the way it scrolls (both while
+  still). It scrolls the list found at the
   press on each frame it asks for, and asks for frames only while the
   pointer is far enough from the click to scroll; the timeline and the thread
   beside, anchored to their foot, scroll the other way round.

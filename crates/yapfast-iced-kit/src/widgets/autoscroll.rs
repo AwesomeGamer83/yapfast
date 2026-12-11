@@ -16,8 +16,8 @@ const AUTOSCROLL_STILL: f32 = 10.0;
 const AUTOSCROLL_SPEED: f32 = 8.0;
 const AUTOSCROLL_ACCELERATION: f32 = 0.05;
 const AUTOSCROLL_FASTEST: f32 = 12000.0;
-/// The marker at the click: its side, the dot at its middle, its arrows,
-/// its shadow and the room its layer leaves for it.
+/// The marker under the pointer: its side, the dot at its middle, its
+/// arrows, its shadow and the room its layer leaves for it.
 const AUTOSCROLL_MARKER: f32 = 30.0;
 const MARKER_DOT: f32 = 4.0;
 const MARKER_ARROW: f32 = 10.0;
@@ -43,6 +43,19 @@ pub fn autoscroll_speed(distance: f32) -> f32 {
         .copysign(distance)
 }
 
+/// Where the marker shows, at the pointer, as a browser's autoscroll
+/// cursor follows it, and which of its arrows: the way it scrolls, both
+/// while it's still near the click.
+fn marker(origin: Point, pointer: Point) -> (Rectangle, bool, bool) {
+    let side = AUTOSCROLL_MARKER;
+    let bounds = Rectangle::new(
+        pointer - Vector::new(side / 2.0, side / 2.0),
+        Size::new(side, side),
+    );
+    let speed = autoscroll_speed(pointer.y - origin.y);
+    (bounds, speed <= 0.0, speed >= 0.0)
+}
+
 /// The marker's look: its ground, edge and dot, and the arrows' pictures.
 pub struct AutoscrollLook {
     pub ground: Color,
@@ -57,7 +70,7 @@ pub struct AutoscrollLook {
 /// the pointer is from the click, until the next press, a key or the
 /// wheel; held and moved away, until it's let go. Meanwhile the pointer's
 /// events go to nothing under it, the press that ends it included, and a
-/// marker shows at the click. It scrolls the list found at the press on
+/// marker takes the pointer's place, showing the way it scrolls. It scrolls the list found at the press on
 /// each frame it asks for, asking for frames only while the pointer is far
 /// enough from the click to scroll. Lists anchored to their foot
 /// (`anchored`, by id) scroll the other way round.
@@ -281,7 +294,8 @@ impl<M> Hooks<M> for Autoscroll {
     ) -> mouse::Interaction {
         match &state.scroll {
             Some(scroll) if scroll.ending.is_some() => mouse::Interaction::default(),
-            Some(_) => mouse::Interaction::ResizingVertically,
+            // The marker is the pointer.
+            Some(_) => mouse::Interaction::Hidden,
             None => child,
         }
     }
@@ -302,12 +316,9 @@ impl<M> Hooks<M> for Autoscroll {
         else {
             return;
         };
-        // A circle at the click with the arrows the list can go.
+        // A circle at the pointer with the arrows the list goes.
         let side = AUTOSCROLL_MARKER;
-        let marker = Rectangle::new(
-            scroll.origin - Vector::new(side / 2.0, side / 2.0),
-            Size::new(side, side),
-        );
+        let (marker, up, down) = marker(scroll.origin, scroll.pointer);
         let look = &self.look;
         renderer.with_layer(marker.expand(MARKER_ROOM), |renderer| {
             renderer.fill_quad(
@@ -332,10 +343,13 @@ impl<M> Hooks<M> for Autoscroll {
                 look.dot,
             );
             // Each arrow 3 px in from its edge.
-            for (handle, y) in [
-                (&look.up, marker.y + 3.0),
-                (&look.down, marker.y + side - 3.0 - MARKER_ARROW),
+            for (handle, y, shown) in [
+                (&look.up, marker.y + 3.0, up),
+                (&look.down, marker.y + side - 3.0 - MARKER_ARROW, down),
             ] {
+                if !shown {
+                    continue;
+                }
                 let at = Rectangle::new(
                     Point::new(centre.x - MARKER_ARROW / 2.0, y),
                     Size::new(MARKER_ARROW, MARKER_ARROW),
@@ -356,7 +370,7 @@ mod autoscroll_tests {
     };
     use iced_test::{Simulator, selector::Candidate};
 
-    use super::{Autoscroll, AutoscrollLook, autoscroll_speed};
+    use super::{Autoscroll, AutoscrollLook, autoscroll_speed, marker};
     use crate::testing::Message;
     use crate::widgets::{scroll_view, swipe};
 
@@ -416,6 +430,22 @@ mod autoscroll_tests {
         ]);
         assert!(offset(&mut ui, "list") > 0.0, "the list under the click");
         assert_eq!(offset(&mut ui, "page"), 150.0, "not the page");
+    }
+
+    /// The marker follows the pointer, as a browser's autoscroll cursor,
+    /// with the arrow of the way it scrolls.
+    #[test]
+    fn the_marker_follows_the_pointer() {
+        let origin = Point::new(100.0, 100.0);
+        let (at, up, down) = marker(origin, origin);
+        assert_eq!(at.center(), origin);
+        assert!(up && down, "still: both ways");
+        let below = Point::new(140.0, 300.0);
+        let (at, up, down) = marker(origin, below);
+        assert_eq!(at.center(), below, "at the pointer, not the click");
+        assert!(!up && down);
+        let (_, up, down) = marker(origin, Point::new(100.0, 20.0));
+        assert!(up && !down);
     }
 
     #[test]
