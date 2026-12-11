@@ -68,8 +68,9 @@ last message follows the bottom as messages arrive; scrolling above that
 keeps the earlier messages in place. While the "New" divider is
 out of view a bar jumps to it, saying how many messages are new; a window
 of older messages has the bar back to the present, and its last row ends
-with "Newer messages" (loading, or failed with a retry); a reply's line
-jumps to the message it quotes and tints it a moment. Scrolling near the
+with "Newer messages" (loading, or failed with a retry); a reply's quote
+(its author and text, not the row beside them) jumps to the message it
+quotes and tints it a moment. Scrolling near the
 top asks for earlier history, and near the end of a window of older
 messages for newer, until it reaches the present; after a failure, each
 waits for its retry.

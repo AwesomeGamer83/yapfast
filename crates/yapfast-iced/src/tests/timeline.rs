@@ -2738,3 +2738,39 @@ fn a_group_notice_takes_reactions_like_a_message() {
         "a click reacts"
     );
 }
+
+/// Only a reply's quote jumps to the message it answers, not the rest of
+/// the row beside it.
+#[test]
+fn only_a_replys_quote_jumps_to_its_message() {
+    use iced::mouse;
+    let (mut app, _folder) = preview();
+    let answered = app.client.state().messages[0].item.clone();
+    change(&mut app, |state| {
+        let message = Arc::make_mut(&mut state.messages)
+            .iter_mut()
+            .find(|message| message.body == "Nice, let's get a game going.")
+            .expect("the preview message");
+        Arc::make_mut(message).reply = Some(yapfast_core::chat::Reply {
+            author: "Riley".into(),
+            body: "Next year.".into(),
+            item: Some(answered),
+            ..Default::default()
+        });
+    });
+    let press = |app: &mut crate::app::App, right: f32| {
+        interact(app, |ui| {
+            let quote = ui.find("Next year.").expect("the quote");
+            let bounds = quote.visible_bounds().expect("in view");
+            ui.point_at(iced::Point::new(bounds.x + bounds.width + right, bounds.center_y()));
+            ui.simulate([
+                iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+            ]);
+        });
+    };
+    press(&mut app, 120.0);
+    assert_eq!(app.client.state().jump, None, "beside the quote");
+    press(&mut app, -8.0);
+    assert!(app.client.state().jump.is_some(), "on the quote");
+}

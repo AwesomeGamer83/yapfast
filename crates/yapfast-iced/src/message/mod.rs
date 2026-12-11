@@ -1250,16 +1250,16 @@ fn reply_line<'a>(
             REPLY_EMOJI,
             true,
         ))
-        .width(Length::Fill)
         .clip(true),
     );
     let line = container(line)
         .height(HEADER_LINE)
         .align_y(Alignment::Center);
+    // Only the quote itself jumps to the message: it's as wide as what it
+    // shows, not the row's width.
     match &reply.item {
         Some(item) => button(line)
             .padding(0)
-            .width(Length::Fill)
             .on_press(Message::Link(
                 format!("{}{item}", crate::links::JUMP_LINK),
                 Point::ORIGIN,
