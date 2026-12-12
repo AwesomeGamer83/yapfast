@@ -316,6 +316,47 @@ pub fn code(error: &anyhow::Error) -> Option<u64> {
         .map(|refusal| refusal.code)
 }
 
+/// How often in a row [`Api::download_into`] goes on with a download that
+/// was cut off while nothing more of it comes.
+const RESUMES: u32 = 5;
+
+/// Whether Discord answered that there's no such file, as it does for an
+/// address whose signature ran out.
+pub fn gone(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<Refused>().is_some_and(|Refused(status)| {
+        matches!(
+            *status,
+            StatusCode::NOT_FOUND | StatusCode::FORBIDDEN | StatusCode::GONE
+        )
+    })
+}
+
+/// Whether `url` is a message attachment's, which Discord signs.
+fn is_attachment(url: &str) -> bool {
+    let test_file = client::test_server().is_some_and(|server| url.starts_with(server));
+    (discord_file(url) || test_file)
+        && url
+            .split('?')
+            .next()
+            .is_some_and(|address| address.contains("attachments/"))
+}
+
+/// `url` with the signature `refreshed` has.
+fn signed_as(url: &str, refreshed: &str) -> Option<String> {
+    let signature = |pair: &&str| {
+        ["ex=", "is=", "hm="]
+            .iter()
+            .any(|signed| pair.starts_with(signed))
+    };
+    let (address, query) = url.split_once('?').unwrap_or((url, ""));
+    let signed = refreshed.split_once('?')?.1.split('&').filter(signature);
+    let kept = query
+        .split('&')
+        .filter(|pair| !pair.is_empty() && !signature(pair));
+    let query: Vec<&str> = signed.chain(kept).collect();
+    Some(format!("{address}?{}", query.join("&")))
+}
+
 /// Whether a failed [`Api::download`] may work if tried later: Discord was
 /// out of reach, failed or asked Yapfast to slow down, rather than refusing the
 /// file or Yapfast refusing what came.
@@ -2791,29 +2832,59 @@ impl Api {
     }
 
     /// Downloads a file from Discord's CDN or media proxy into `file` as it
-    /// arrives, as [`Self::download`] does, returning its size.
+    /// arrives, as [`Self::download`] does, returning its size. A download
+    /// cut off goes on from where it was, unless [`RESUMES`] tries in a row
+    /// bring nothing.
     pub async fn download_into(
         &self,
         url: &str,
         file: &mut std::fs::File,
         limit: u64,
     ) -> Result<u64> {
-        use std::io::Write;
+        use std::io::{Seek, Write};
+        const KEEP: &str = "could not keep the file";
         allowed(url)?;
-        let mut response = self.get_file(url).await?;
-        if response.content_length().is_some_and(|size| size > limit) {
-            return Err(TooLarge.into());
-        }
+        let mut url = std::borrow::Cow::Borrowed(url);
         let mut size = 0;
-        while let Some(chunk) = self.next_chunk(&mut response).await? {
-            size += chunk.len() as u64;
-            if size > limit {
-                return Err(TooLarge.into());
+        let mut tries = 0;
+        loop {
+            let before = size;
+            let went = async {
+                let range = (size > 0).then(|| format!("bytes={size}-"));
+                let mut response = self.send_link(&mut url, range.as_deref()).await?;
+                if size > 0 && response.status() != StatusCode::PARTIAL_CONTENT {
+                    // All of it again.
+                    file.set_len(0).context(KEEP)?;
+                    file.rewind().context(KEEP)?;
+                    size = 0;
+                }
+                if response
+                    .content_length()
+                    .is_some_and(|left| size + left > limit)
+                {
+                    return Err(TooLarge.into());
+                }
+                while let Some(chunk) = self.next_chunk(&mut response).await? {
+                    if size + chunk.len() as u64 > limit {
+                        return Err(TooLarge.into());
+                    }
+                    file.write_all(&chunk).context(KEEP)?;
+                    size += chunk.len() as u64;
+                }
+                file.flush().context(KEEP)
             }
-            file.write_all(&chunk).context("could not keep the file")?;
+            .await;
+            let Err(error) = went else {
+                return Ok(size);
+            };
+            tries = if size > before { 1 } else { tries + 1 };
+            // One that never began is the caller's to try again.
+            if size == 0 || tries > RESUMES || !may_work_later(&error) {
+                return Err(error);
+            }
+            tracing::info!(size, tries, "a download was cut off; going on from there");
+            tokio::time::sleep(std::time::Duration::from_secs(tries.into())).await;
         }
-        file.flush().context("could not keep the file")?;
-        Ok(size)
     }
 
     /// Asks Discord's CDN or media proxy for a file's bytes from `from`, up
@@ -2841,7 +2912,7 @@ impl Api {
             None => format!("bytes={from}-"),
         };
         let response = self
-            .send_file(self.http.get(url).header(header::RANGE, range))
+            .send_link(&mut std::borrow::Cow::Borrowed(url), Some(&range))
             .await?;
         let (start, size) = if response.status() == StatusCode::PARTIAL_CONTENT {
             response
@@ -2884,7 +2955,51 @@ impl Api {
 
     /// Asks for a file, giving up if Discord doesn't answer within [`STALL`].
     async fn get_file(&self, url: &str) -> Result<Response> {
-        self.send_file(self.http.get(url)).await
+        self.send_link(&mut std::borrow::Cow::Borrowed(url), None).await
+    }
+
+    /// Asks for a file, or the `range` of it. Discord signs an attachment's
+    /// address for about a day, and messages are kept longer: one it
+    /// refuses is signed anew, as Discord's client has it, and asked for
+    /// once more. `url` is then the new address.
+    async fn send_link(
+        &self,
+        url: &mut std::borrow::Cow<'_, str>,
+        range: Option<&str>,
+    ) -> Result<Response> {
+        let request = |url: &str| {
+            let request = self.http.get(url);
+            match range {
+                Some(range) => request.header(header::RANGE, range),
+                None => request,
+            }
+        };
+        let error = match self.send_file(request(url)).await {
+            Err(error) if is_attachment(url) && gone(&error) => error,
+            answer => return answer,
+        };
+        match self.sign_anew(url).await {
+            Ok(Some(signed)) if signed != **url => *url = signed.into(),
+            Ok(_) => return Err(error),
+            Err(refused) => {
+                tracing::warn!(error = %refused, "could not have an attachment's address signed anew");
+                return Err(error);
+            }
+        }
+        self.send_file(request(url)).await
+    }
+
+    /// An attachment's address with a new signature, if Discord gives one
+    /// (`POST /attachments/refresh-urls`), the rest as it was: a preview's
+    /// size stays.
+    async fn sign_anew(&self, url: &str) -> Result<Option<String>> {
+        let body = json!({"attachment_urls": [url]});
+        let answer = self
+            .json(with_json(self.request(Method::POST, "/attachments/refresh-urls"), &body))
+            .await?;
+        Ok(answer["refreshed_urls"][0]["refreshed"]
+            .as_str()
+            .and_then(|refreshed| signed_as(url, refreshed)))
     }
 
     /// Sends a request for a file as [`Self::get_file`] does.
@@ -3495,6 +3610,21 @@ mod tests {
                 },
             })
         );
+    }
+
+    #[test]
+    fn an_attachment_signed_anew_keeps_the_rest_of_its_address() {
+        use super::{is_attachment, signed_as};
+        let old = "https://media.discordapp.net/attachments/1/2/a.png?ex=1&is=2&hm=3&width=400&height=300";
+        let new = "https://media.discordapp.net/attachments/1/2/a.png?ex=7&is=8&hm=9&";
+        assert_eq!(
+            signed_as(old, new).unwrap(),
+            "https://media.discordapp.net/attachments/1/2/a.png?ex=7&is=8&hm=9&width=400&height=300"
+        );
+        assert!(is_attachment(old));
+        assert!(is_attachment("https://cdn.discordapp.com/ephemeral-attachments/1/2/a.zip?ex=1"));
+        assert!(!is_attachment("https://cdn.discordapp.com/avatars/1/a.png"));
+        assert!(!is_attachment("https://example.com/attachments/1/2/a.png"));
     }
 
     #[test]

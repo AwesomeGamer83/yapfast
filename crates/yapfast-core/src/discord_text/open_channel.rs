@@ -1571,12 +1571,7 @@ impl OpenChannel {
         };
         let (discord, done) = (discord.clone(), done.clone());
         tokio::spawn(async move {
-            let result = match discord.download_now(&url, MAX_SAVE_BYTES).await {
-                Ok(data) => tokio::fs::write(&path, data)
-                    .await
-                    .map_err(|_| "Could not write the file. Choose another folder."),
-                Err(_) => Err("Could not download the file from Discord. Try again."),
-            };
+            let result = save_to(&discord, &url, path).await;
             let _ = done.send(Done::Saved { room, name, result });
         });
     }
@@ -2401,6 +2396,44 @@ fn change(messages: &mut BTreeMap<u64, Message>, channel: &str, event: &Live) ->
         }
         _ => None,
     }
+}
+
+/// Downloads the file at `url` to `path` as it arrives: beside it first,
+/// so a download that fails leaves what was there. Why it failed is for the
+/// person, and in the log.
+async fn save_to(discord: &Discord, url: &str, path: PathBuf) -> Result<(), &'static str> {
+    const WRITE: &str = "Could not write the file. Choose another folder.";
+    let folder = path.parent().map(PathBuf::from).unwrap_or_default();
+    let unwritten = |error: &dyn std::fmt::Display| {
+        tracing::warn!(%error, "could not write a saved file");
+        WRITE
+    };
+    let made = tokio::task::spawn_blocking(move || tempfile::NamedTempFile::new_in(folder));
+    let mut file = made
+        .await
+        .map_err(|error| unwritten(&error))?
+        .map_err(|error| unwritten(&error))?;
+    if let Err(error) = discord
+        .download_into(url, file.as_file_mut(), MAX_SAVE_BYTES)
+        .await
+    {
+        // Its cause alone: the whole error can hold the file's address.
+        let cause = error.root_cause();
+        tracing::warn!(error = %cause, "could not download a file to save");
+        return Err(if error.is::<yapfast_discord::api::TooLarge>() {
+            "That file is too large to save."
+        } else if yapfast_discord::api::gone(&error) {
+            "Discord no longer has that file."
+        } else if cause.is::<std::io::Error>() && !yapfast_discord::api::may_work_later(&error) {
+            WRITE
+        } else {
+            "Could not download the file from Discord. Try again."
+        });
+    }
+    tokio::task::spawn_blocking(move || file.persist(&path).map(drop))
+        .await
+        .map_err(|error| unwritten(&error))?
+        .map_err(|error| unwritten(&error))
 }
 
 /// What MessageLoggerEnhanced kept of a message.

@@ -85,6 +85,8 @@
 // A Go Live stream's video is decrypted and its frames and keyframes
 // counted, and AV1's RTP aggregation and OBU framing are checked too. GET
 // /_control/video lists what each stream received.
+// /_control/attachment-links?expired has attachments' addresses refused until signed anew by
+// POST /attachments/refresh-urls, and ?cut=N breaks off the next N files half way. POST
 // /_control/voice-dead?calls (or ?streams) puts calls (streams) from then on a voice server that
 // takes connections and never answers, until the client has Discord check it (op 5, op 21); GET
 // counts those asks. POST
@@ -8580,6 +8582,16 @@ async function api(req: Request, path: string, origin: string): Promise<Response
     return json({ attachments });
   }
 
+  if (method === "POST" && path === "/attachments/refresh-urls") {
+    const { attachment_urls } = await req.json() as { attachment_urls: string[] };
+    links.refreshed++;
+    return Response.json({
+      refreshed_urls: attachment_urls.map((original) => ({
+        original,
+        refreshed: `${original.split("?")[0]}?ex=7fffffff&is=1&hm=fresh&`,
+      })),
+    });
+  }
   if (method === "DELETE" && path.startsWith("/attachments/")) {
     uploads.delete(decodeURIComponent(path.slice("/attachments/".length)));
     return empty();
@@ -8593,9 +8605,35 @@ function unknown(req: Request, path: string): Response {
   return notFound();
 }
 
+/** Attachments' addresses as POST /_control/attachment-links has them: with
+ *  ?expired, only those signed since by refresh-urls are answered; with
+ *  ?cut=N, the next N answers break off half way. */
+const links = { expired: false, cut: 0, refreshed: 0, ranges: 0 };
+
 function serveFile(path: string, url: URL, range: string | null): Response {
   const file = files.get(decodeURIComponent(path));
-  if (!file) return notFound();
+  if (!file || (links.expired && url.searchParams.get("hm") !== "fresh")) return notFound();
+  if (range) links.ranges++;
+  if (links.cut > 0) {
+    links.cut--;
+    const from = Number(range?.match(/^bytes=(\d+)-/)?.[1] ?? 0);
+    const rest = file.data.subarray(from);
+    let sent = false;
+    const body = new ReadableStream({
+      async pull(controller) {
+        if (!sent) {
+          sent = true;
+          controller.enqueue(rest.slice(0, Math.ceil(rest.length / 2)));
+          await Bun.sleep(100);
+        } else {
+          controller.error(new Error("cut off"));
+        }
+      },
+    });
+    return new Response(body, from > 0
+      ? { status: 206, headers: { "content-range": `bytes ${from}-${file.data.length - 1}/${file.data.length}` } }
+      : {});
+  }
   let data = file.data;
   const width = Number(url.searchParams.get("width"));
   const height = Number(url.searchParams.get("height"));
@@ -9064,7 +9102,7 @@ const ENV_IDS = 1_450_000_000_000_000_000n;
  *  and channels. */
 const GENERIC_CONTROLS = new Set([
   "media-requests", "history", "forwards", "gif-selects", "nitro", "profile", "profile-reset", "server-profile", "health", "presence", "logouts",
-  "voice-identifies", "voice-primes", "voice-changes", "call-audio", "call-video", "voice-link", "voice-drop", "voice-dead", "voice-move", "voice-kick",
+  "voice-identifies", "voice-primes", "voice-changes", "call-audio", "call-video", "voice-link", "voice-drop", "voice-dead", "attachment-links", "voice-move", "voice-kick",
   "stream-move", "sessions", "other-session", "cookies", "list-requests", "audit-log", "slow", "gateway-reconnect", "qr-scan",
   "qr-confirm", "qr-captcha", "qr-cancel", "qr-expire", "voice-audio", "video", "stream-codec",
   "drop-stream-codec-update", "reactor-pages",
@@ -9844,6 +9882,14 @@ const server = Bun.serve<SocketData>({
     if (req.method === "POST" && path === "/_control/voice-discovery") {
       discoveryOff = url.searchParams.has("off");
       return new Response(`address discovery ${discoveryOff ? "ignored" : "answered"}\n`);
+    }
+    if (path === "/_control/attachment-links") {
+      if (req.method === "POST") {
+        links.expired = url.searchParams.has("expired");
+        links.cut = Number(url.searchParams.get("cut") ?? 0);
+        links.refreshed = links.ranges = 0;
+      }
+      return Response.json(links);
     }
     if (req.method === "POST" && path === "/_control/voice-dead") {
       // ?calls or ?streams: where they go next doesn't answer.

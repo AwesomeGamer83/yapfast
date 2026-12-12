@@ -2626,3 +2626,95 @@ fn notices_take_reactions_as_in_discords_client() {
     };
     assert!(!takes_reactions(&only_mine), "an answer only this account sees");
 }
+
+/// Asks the fake Discord's control at `path`, and gives its answer.
+fn fake_control(method: &str, path: &str) -> String {
+    use std::io::{Read, Write};
+    let server = yapfast_discord::client::test_server().unwrap();
+    let address = server.trim_start_matches("http://");
+    let mut stream = std::net::TcpStream::connect(address).unwrap();
+    write!(
+        stream,
+        "{method} /_control/{path} HTTP/1.1\r\nHost: {address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    answer.split_once("\r\n\r\n").unwrap().1.to_owned()
+}
+
+/// A file saves from a message kept past its address's signature, which
+/// Discord signs anew, and through a connection cut off on the way.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs testing/fake_discord.ts and YAPFAST_DISCORD_TEST_SERVER"]
+async fn a_file_saves_after_its_address_expired_and_when_cut_off() {
+    let discord = fake_discord().await;
+    fake_control("POST", "clip");
+    let (done, mut finished) = tokio::sync::mpsc::unbounded_channel();
+    let (events, mut received) = tokio::sync::mpsc::unbounded_channel();
+    let mut channels = Channels::default();
+    let room = discord::room_id(FAKE_GUILD, FAKE_GENERAL);
+    command(Command::Open(room.clone()), Ok(&discord), &mut channels, &done, &events);
+    let (item, index, size) = until(
+        &discord,
+        &mut channels,
+        &done,
+        &mut finished,
+        &mut received,
+        |event| match event {
+            Event::Timeline { messages, .. } => messages.iter().find_map(|message| {
+                let index = message.attachments.iter().position(|file| file.size.is_some())?;
+                Some((message.id.clone(), index, message.attachments[index].size?))
+            }),
+            _ => None,
+        },
+    )
+    .await;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("saved.bin");
+    let mut whole = None;
+    for (query, why) in [
+        ("", "as it is"),
+        ("?expired", "expired"),
+        ("?cut=2", "cut off twice"),
+        ("?expired&cut=1", "both"),
+    ] {
+        fake_control("POST", &format!("attachment-links{query}"));
+        let _ = std::fs::remove_file(&path);
+        command(
+            Command::SaveAttachment {
+                room: room.clone(),
+                item: item.clone(),
+                index,
+                path: path.clone(),
+            },
+            Ok(&discord),
+            &mut channels,
+            &done,
+            &events,
+        );
+        let result = until(
+            &discord,
+            &mut channels,
+            &done,
+            &mut finished,
+            &mut received,
+            |event| match event {
+                Event::Saved { result, .. } => Some(*result),
+                _ => None,
+            },
+        )
+        .await;
+        let links: serde_json::Value =
+            serde_json::from_str(&fake_control("GET", "attachment-links")).unwrap();
+        eprintln!("{why}: {result:?}, {links}");
+        assert_eq!(result, Ok(()), "{why}");
+        let saved = std::fs::read(&path).unwrap();
+        assert_eq!(saved.len() as u64, size, "{why}");
+        assert_eq!(whole.get_or_insert_with(|| saved.clone()), &saved, "{why}");
+        assert_eq!(links["refreshed"], u32::from(query.contains("expired")), "{why}");
+    }
+    fake_control("POST", "attachment-links");
+    let left = std::fs::read_dir(folder.path()).unwrap().count();
+    assert_eq!(left, 1, "no partial files left");
+}

@@ -188,6 +188,14 @@ Yapfast starts from Discord as it last saw it, kept in the data directory by
   stale; the proxy's signature (`ex`, `is` and `hm`) isn't part of the key,
   so a picture signed again is found. Past 256 MiB the least recently shown
   go. Attachments' own files aren't kept.
+- Discord signs an attachment's address (`ex`, `is`, `hm`) for about a day,
+  and messages stay longer, on disk and in a window left open. An address it
+  refuses (403, 404) is signed anew with `POST /attachments/refresh-urls`
+  and asked for once more (`Api::send_link`), for files saved, copied and
+  viewed, pictures, videos and voice messages alike. A saved file, up to
+  4 GiB, is written beside its place as it arrives and moved there once
+  whole; one cut off goes on from where it was (`Api::download_into`). The
+  fake's `POST /_control/attachment-links` makes both happen.
 - `discord-build-number` holds the web client's build number as its page
   last gave it, which Yapfast sends with every request and the gateway's
   identify, as the web client does. A start with it kept connects at once

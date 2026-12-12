@@ -94,7 +94,7 @@ const MEMBERS_WAIT: Duration = Duration::from_secs(8);
 /// [`yapfast_discord::cache`].
 const SAVE_EVERY: Duration = Duration::from_secs(20);
 /// Saving a file holds it in memory first.
-const MAX_SAVE_BYTES: usize = 100 * 1024 * 1024;
+const MAX_SAVE_BYTES: u64 = 4 << 30;
 /// The largest video that plays, past Discord's 500 MB limit for Nitro.
 const MAX_VIDEO_BYTES: u64 = 1024 * 1024 * 1024;
 /// The largest voice message that plays: Discord's are Opus at a few
