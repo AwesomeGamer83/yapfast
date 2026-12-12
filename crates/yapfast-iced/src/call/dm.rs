@@ -34,6 +34,13 @@ const MESSAGES_LEAST: f32 = 120.0;
 /// The grip along its bottom edge.
 const GRIP: f32 = 7.0;
 const INVITE: f32 = 210.0;
+/// The pictures of who's in a call this account isn't in, between which
+/// they grow with the panel, and the space between two.
+const FACE_LEAST: f32 = 24.0;
+const FACE_MOST: f32 = 160.0;
+const FACE_GAP: f32 = 8.0;
+/// What's under them at its one size: the line of words and the buttons.
+const INVITE_WORDS: f32 = 92.0;
 /// How much of the room it takes beside the messages', more while a tile
 /// shows large.
 const SHARE: f32 = 0.8;
@@ -108,6 +115,24 @@ mod panel_tests {
     }
 
     #[test]
+    fn the_invitations_pictures_grow_with_the_panel() {
+        let side = |width, height, people| invite_fit(iced::Size::new(width, height), people).0;
+        assert_eq!(side(900.0, INVITE - GRIP, 3), 62.0, "until dragged");
+        assert!(side(900.0, 300.0, 3) > 110.0, "taller");
+        assert_eq!(side(900.0, 700.0, 3), FACE_MOST);
+        assert!(side(400.0, 700.0, 10) < 40.0, "ten still fit across");
+        // All of it fits, however short.
+        let mut last = 0.0;
+        for height in (CALL_LEAST - GRIP) as u32..800 {
+            let height = height as f32;
+            let (side, gap) = invite_fit(iced::Size::new(900.0, height), 3);
+            assert!(side >= last, "never smaller as it grows: {height}");
+            assert!(side + INVITE_WORDS + 4.0 * gap <= height + 0.5, "{height}");
+            last = side;
+        }
+    }
+
+    #[test]
     fn the_panel_keeps_its_height_while_a_draft_grows() {
         // 600 px above a one-line composer; a draft of a few lines takes
         // 100 px of it, then one of many lines 500.
@@ -136,7 +161,8 @@ pub fn dm_call_view(app: &App) -> Option<Element<'_, Message>> {
     let body = if in_call {
         crate::call::stage::call_panel(app)
     } else {
-        call_invite(app, room)
+        let width = crate::conversation::chat_right(app) - crate::conversation::chat_left(app);
+        call_invite(app, room, iced::Size::new(width, height - GRIP))
     };
     let theme = &app.theme;
     let stage = theme.stage;
@@ -171,16 +197,30 @@ pub fn dm_call_view(app: &App) -> Option<Element<'_, Message>> {
     )
 }
 
-/// A DM's call this account isn't in: who is, and a way to join it, or to
-/// answer it when it rings.
-fn call_invite<'a>(app: &'a App, room: &'a ChatRoom) -> Element<'a, Message> {
+/// How large the pictures of `people` are in an invitation of `size`, as
+/// large as leaves the words and buttons their own size, and the space
+/// around and between its parts, which grows with it too.
+fn invite_fit(size: iced::Size, people: usize) -> (f32, f32) {
+    let gap = (size.height * 0.06).clamp(8.0, 28.0);
+    let people = people.max(1) as f32;
+    let tall = size.height - INVITE_WORDS - 4.0 * gap;
+    let wide = (size.width - 2.0 * gap - (people - 1.0) * FACE_GAP) / people;
+    // Even, so its middle stays on a whole pixel as it's dragged.
+    let side = (tall.min(wide) / 2.0).floor() * 2.0;
+    (side.clamp(FACE_LEAST, FACE_MOST), gap)
+}
+
+/// A DM's call this account isn't in, in a panel of `size`: who is, and a
+/// way to join it, or to answer it when it rings.
+fn call_invite<'a>(app: &'a App, room: &'a ChatRoom, size: iced::Size) -> Element<'a, Message> {
     let theme = &app.theme;
-    let mut faces = row![].spacing(8);
+    let (side, gap) = invite_fit(size, room.people.len());
+    let mut faces = row![].spacing(FACE_GAP);
     for person in &room.people {
         faces =
             faces.push(
                 app.ctx()
-                    .avatar(person.avatar.as_deref(), &person.name, 56.0, 28.0, 1.0),
+                    .avatar(person.avatar.as_deref(), &person.name, side, side / 2.0, 1.0),
             );
     }
     let incoming = room.incoming;
@@ -209,15 +249,15 @@ fn call_invite<'a>(app: &'a App, room: &'a ChatRoom) -> Element<'a, Message> {
     ));
     container(
         column![
-            faces,
+            (!room.people.is_empty()).then_some(faces),
             text(note)
                 .size(15)
                 .color(theme.secondary)
                 .align_x(Alignment::Center),
             buttons,
         ]
-        .spacing(12)
-        .padding(20)
+        .spacing(gap)
+        .padding(gap)
         .align_x(Alignment::Center),
     )
     .center(Length::Fill)
