@@ -872,6 +872,12 @@ enum Request {
     EndStream {
         stream_key: String,
     },
+    /// The call's voice server doesn't answer; Discord checks it.
+    PingVoiceServer,
+    /// A stream's server doesn't answer; Discord checks it.
+    PingStreamServer {
+        stream_key: String,
+    },
     PauseStream {
         stream_key: String,
         paused: bool,
@@ -5045,6 +5051,20 @@ impl Discord {
         answer
             .await
             .map_err(|_| anyhow!("Discord disconnected while opening the stream."))?
+    }
+
+    /// Has Discord check the call's voice server, which doesn't answer. If
+    /// it's down, Discord moves the call: [`Live::VoiceMoved`].
+    pub fn ping_voice_server(&self) {
+        let _ = self.requests.send(Request::PingVoiceServer);
+    }
+
+    /// Has Discord check a stream's server, which doesn't answer. If it's
+    /// down, Discord moves the stream: [`Live::StreamMoved`].
+    pub fn ping_stream_server(&self, stream_key: &str) {
+        let _ = self.requests.send(Request::PingStreamServer {
+            stream_key: stream_key.into(),
+        });
     }
 
     /// Ends this account's stream, or stops watching someone else's.

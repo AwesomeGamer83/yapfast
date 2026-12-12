@@ -41,7 +41,15 @@ pub struct Hearing {
     deafened: AtomicBool,
     heard: Mutex<HashMap<u64, Instant>>,
     sounds: Mutex<Vec<Playing>>,
-    ended: UnboundedSender<String>,
+    news: UnboundedSender<CallNews>,
+}
+
+/// What a call's connection says as it changes.
+pub enum CallNews {
+    /// Its voice server hasn't answered for a while.
+    Unanswered,
+    /// The call ended, and why.
+    Ended(String),
 }
 
 /// A soundboard sound playing: 48 kHz interleaved stereo, how far it has
@@ -56,13 +64,13 @@ struct Playing {
 const SOUNDS_AT_ONCE: usize = 8;
 
 impl Hearing {
-    pub fn new(ended: UnboundedSender<String>) -> Self {
+    pub fn new(news: UnboundedSender<CallNews>) -> Self {
         Self {
             output: Mutex::default(),
             deafened: AtomicBool::new(false),
             heard: Mutex::default(),
             sounds: Mutex::default(),
-            ended,
+            news,
         }
     }
 
@@ -147,7 +155,11 @@ impl Listener for Hearing {
     }
 
     fn disconnected(&self, reason: &str) {
-        let _ = self.ended.send(reason.to_owned());
+        let _ = self.news.send(CallNews::Ended(reason.to_owned()));
+    }
+
+    fn unanswered(&self) {
+        let _ = self.news.send(CallNews::Unanswered);
     }
 
     /// The call's thread decodes and mixes everyone each 20 ms; held up,

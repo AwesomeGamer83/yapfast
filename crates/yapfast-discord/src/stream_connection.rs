@@ -27,7 +27,7 @@ use crate::{
     congestion::{self, Controller},
     rtp::{self, Assembler, Codec, Orientation, Packetizer},
     stream::{self, StreamServer},
-    voice_connection::{Connection, Identity, lock, receive, send_json},
+    voice_connection::{Connection, Identity, lock, noticing, receive, send_json},
 };
 
 /// How often a stream asks for a keyframe while frames are lost, and how
@@ -177,6 +177,9 @@ pub enum Link {
 
 struct Shared {
     link: Mutex<Link>,
+    /// The server hasn't answered for a while, as the stream connects or
+    /// recovers, until someone is told.
+    unanswered: AtomicBool,
     /// Sending: the next frame should be a keyframe. Receiving: ask the
     /// streamer for one.
     keyframe: AtomicBool,
@@ -210,6 +213,7 @@ impl Shared {
     fn new(size: (u32, u32)) -> Arc<Self> {
         Arc::new(Self {
             link: Mutex::new(Link::Connecting),
+            unanswered: AtomicBool::new(false),
             keyframe: AtomicBool::new(true),
             size: Mutex::new(size),
             fps: AtomicU32::new(30),
@@ -332,6 +336,12 @@ impl StreamSender {
     /// dropped frames, or when a viewer asked for one.
     pub fn take_keyframe_request(&self) -> bool {
         self.shared.keyframe.swap(false, Ordering::Relaxed)
+    }
+
+    /// Whether the stream's server hasn't answered for a while, said once
+    /// each time.
+    pub fn take_unanswered(&self) -> bool {
+        self.shared.unanswered.swap(false, Ordering::Relaxed)
     }
 
     /// The bit/s to encode at: what keeps the uplink's queue short, within
@@ -476,6 +486,11 @@ impl StreamReceiver {
     }
 
     /// What came in so far, as of the last second.
+    /// See [`StreamSender::take_unanswered`].
+    pub fn take_unanswered(&self) -> bool {
+        self.shared.unanswered.swap(false, Ordering::Relaxed)
+    }
+
     pub fn received(&self) -> ReceivedSoFar {
         *lock(&self.shared.received)
     }
@@ -669,7 +684,9 @@ async fn send(
     let mut fps = fps;
     // Keep the exact offer sent in Select Protocol to validate Discord's reply.
     let offered = lock(&shared.offers).clone();
-    let mut connection = open(server, user, channel, send_codecs(&offered, &[])).await?;
+    let unanswered = || shared.unanswered.store(true, Ordering::Relaxed);
+    let opening = open(server, user, channel, send_codecs(&offered, &[]));
+    let mut connection = noticing(opening, unanswered).await?;
     let mut size = *lock(&shared.size);
     let mut pacing = Controller::new(max_bitrate(size.1).into());
     shared.target.store(pacing.target(), Ordering::Relaxed);
@@ -1023,7 +1040,8 @@ async fn send(
                 Ok(()) => return Ok(()),
                 Err(error) => error,
             };
-            match resume(&mut connection, &identity, error, up, &mut attempts).await? {
+            let resuming = resume(&mut connection, &identity, error, up, &mut attempts);
+            match noticing(resuming, unanswered).await? {
                 None => {
                     heartbeat = beats(connection.interval);
                     // Frames went missing while it was away.
@@ -1034,7 +1052,8 @@ async fn send(
         };
         let offers = &offered[withdrawn.len()..];
         let codecs = send_codecs(offers, withdrawn);
-        connection = reconnect(server, user, channel, codecs, &mut attempts, dropped).await?;
+        let again = reconnect(server, user, channel, codecs, &mut attempts, dropped);
+        connection = noticing(again, unanswered).await?;
         // The new connection's Discord chooses from the codecs offered now.
         codec_deadline = None;
     }
@@ -1278,7 +1297,12 @@ async fn receive_stream(
 ) -> Result<()> {
     let identity = identity(server, user, channel);
     let codecs = receive_codecs(&lock(&shared.offers));
-    let mut connection = open(server, user, channel, codecs.clone()).await?;
+    let unanswered = || shared.unanswered.store(true, Ordering::Relaxed);
+    let opening = open(server, user, channel, codecs.clone());
+    let mut connection = tokio::select! {
+        _ = &mut stopped => return Ok(()),
+        opened = noticing(opening, unanswered) => opened?,
+    };
     let mut received = Received::default();
     // Frames handed to the decoder when the log last looked.
     let mut flowing = 0;
@@ -1535,7 +1559,10 @@ async fn receive_stream(
             };
             let resumed = tokio::select! {
                 _ = &mut stopped => return Ok(()),
-                resumed = resume(&mut connection, &identity, error, up, &mut attempts) => resumed?,
+                resumed = noticing(
+                    resume(&mut connection, &identity, error, up, &mut attempts),
+                    unanswered,
+                ) => resumed?,
             };
             match resumed {
                 None => {
@@ -1548,7 +1575,10 @@ async fn receive_stream(
         };
         connection = tokio::select! {
             _ = &mut stopped => return Ok(()),
-            again = reconnect(server, user, channel, codecs.clone(), &mut attempts, dropped) => again?,
+            again = noticing(
+                reconnect(server, user, channel, codecs.clone(), &mut attempts, dropped),
+                unanswered,
+            ) => again?,
         };
         // The new connection's first frame to decode is a keyframe.
         shared.keyframe.store(true, Ordering::Relaxed);

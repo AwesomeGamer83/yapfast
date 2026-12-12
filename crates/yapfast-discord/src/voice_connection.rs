@@ -6,7 +6,7 @@
 use std::{net::IpAddr, sync::Mutex, time::Duration};
 
 use anyhow::{Context, Result, anyhow, bail};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{SinkExt, StreamExt, stream::FuturesUnordered};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use serenity_voice_model::{Event, serialize_binary_event};
@@ -27,6 +27,66 @@ use crate::{
 /// does.
 const VERSION: u8 = 8;
 pub(crate) const HANDSHAKE: Duration = Duration::from_secs(15);
+
+/// A connection attempt not answered in this long gets another beside it,
+/// up to [`DIALS`] within the [`HANDSHAKE`], and the first to answer is
+/// used: one lost on the way would otherwise hold the call for all of it.
+const DIAL_EVERY: Duration = Duration::from_secs(3);
+const DIALS: usize = 3;
+/// When a server that hasn't answered is said not to, and how often again.
+const UNANSWERED: Duration = Duration::from_secs(3);
+const STILL_UNANSWERED: Duration = Duration::from_secs(10);
+
+/// Does `work`, which connects to a voice server, calling `unanswered`
+/// while it takes longer than a server that's up.
+pub(crate) async fn noticing<T>(work: impl Future<Output = T>, unanswered: impl Fn()) -> T {
+    tokio::pin!(work);
+    let mut waits =
+        tokio::time::interval_at(tokio::time::Instant::now() + UNANSWERED, STILL_UNANSWERED);
+    loop {
+        tokio::select! {
+            biased;
+            done = &mut work => return done,
+            _ = waits.tick() => unanswered(),
+        }
+    }
+}
+
+/// Opens the voice server's websocket.
+async fn dial(url: &reqwest::Url) -> Result<Socket> {
+    timeout(HANDSHAKE, async {
+        let mut dials = FuturesUnordered::new();
+        dials.push(websocket::connect(url.as_str()));
+        let mut started = 1;
+        let mut again = tokio::time::interval_at(
+            tokio::time::Instant::now() + DIAL_EVERY,
+            DIAL_EVERY,
+        );
+        loop {
+            tokio::select! {
+                biased;
+                Some(dialed) = dials.next() => match dialed {
+                    Ok((ws, _)) => return Ok(ws),
+                    Err(error) if dials.is_empty() => {
+                        return Err(error).context("couldn't reach the voice server");
+                    }
+                    Err(_) => {}
+                },
+                _ = again.tick(), if started < DIALS => {
+                    started += 1;
+                    tracing::info!(
+                        host = url.host_str(),
+                        attempt = started,
+                        "the voice server hasn't answered; trying beside"
+                    );
+                    dials.push(websocket::connect(url.as_str()));
+                }
+            }
+        }
+    })
+    .await
+    .context("the voice server didn't answer")?
+}
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
@@ -358,10 +418,7 @@ impl Connection {
     ) -> Result<Self> {
         let url = gateway_url(&identity.endpoint)?;
         tracing::debug!(host = url.host_str(), "Discord assigned a voice server");
-        let (mut ws, _) = timeout(HANDSHAKE, websocket::connect(url.as_str()))
-            .await
-            .context("the voice server didn't answer")?
-            .context("couldn't reach the voice server")?;
+        let mut ws = dial(&url).await?;
         send_json(
             &mut ws,
             0,
@@ -547,7 +604,7 @@ impl Connection {
     pub async fn resume(&mut self, identity: &Identity) -> Result<()> {
         let url = gateway_url(&identity.endpoint)?;
         let resumed = async {
-            let (mut ws, _) = websocket::connect(url.as_str()).await?;
+            let mut ws = dial(&url).await?;
             send_json(
                 &mut ws,
                 7,

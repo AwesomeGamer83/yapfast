@@ -183,6 +183,7 @@ impl Playback {
                 | Report::Sending(_)
                 | Report::Receiving(_)
                 | Report::Streaming
+                | Report::Unanswered
                 | Report::Preview { .. }
                 | Report::Screen { .. },
             )) => {}

@@ -494,3 +494,116 @@ async fn a_dm_call_left_alone_ends_with_a_note() {
     let ended = after_bob_hangs_up(&discord, WEEKEND, true, WAIT).await;
     assert_eq!(ended, None, "a group's call stays");
 }
+
+/// Discord may put a call or a stream on a voice server that takes
+/// connections and never answers. Yapfast has Discord check it, as Discord's
+/// client does, and follows to the server it's given: joining, when a call
+/// under way moves to such a server, and watching a stream, which the call
+/// goes on through.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs testing/fake_discord.ts and YAPFAST_DISCORD_TEST_SERVER"]
+async fn a_voice_server_that_never_answers_is_replaced() {
+    const GUILD: &str = "1400000000000000100";
+    const LOUNGE: &str = "1400000000000000103";
+    assert!(
+        yapfast_discord::client::test_server().is_some(),
+        "set YAPFAST_DISCORD_TEST_SERVER to the fake Discord"
+    );
+    let _alone = CALLS.lock().await;
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let discord = Discord::start(yapfast_discord::token::load().unwrap()).unwrap();
+    let mut online = discord.snapshots();
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        online.wait_for(|snapshot| snapshot.status == Status::Online),
+    )
+    .await
+    .expect("the fake Discord answers")
+    .unwrap();
+    control("/_control/voice-dead?calls").await;
+    let (commands, mut received) = mpsc::unbounded_channel();
+    let (snapshots, mut states) = watch::channel(State::default());
+    let mut state = State::default();
+    let call = call(
+        &discord,
+        GUILD,
+        LOUNGE,
+        &mut state,
+        &mut received,
+        &snapshots,
+        None,
+    );
+    tokio::pin!(call);
+    let fake = yapfast_discord::client::test_server().unwrap();
+    let alive = fake.trim_start_matches("http://").trim_end_matches('/').to_owned();
+    let alive = alive.split(':').next().unwrap().to_owned();
+    let steps = async {
+        let started = std::time::Instant::now();
+        tokio::time::timeout(
+            Duration::from_secs(12),
+            states.wait_for(|state| state.phase == Phase::Connected),
+        )
+        .await
+        .expect("the call connects on the server Discord gives instead")
+        .unwrap();
+        eprintln!("joined past a dead server in {:?}", started.elapsed());
+        assert_eq!(states.borrow().server_host.as_deref(), Some(alive.as_str()));
+
+        // Moved to one that's down while the call goes on.
+        control("/_control/voice-dead?calls").await;
+        assert!(control("/_control/voice-move").await.contains("moved"));
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        assert_eq!(states.borrow().phase, Phase::Connected, "the call goes on");
+        let asked = control_get("/_control/voice-dead").await;
+        assert_eq!(asked["pings"], 1, "{asked}");
+        let last = control_get("/_control/voice-identifies").await;
+        let last = last.as_array().unwrap().last().unwrap().to_string();
+        assert!(last.contains("moved"), "on the new server: {last}");
+
+        // A stream watched on one that's down, if there's a worker to watch.
+        if std::env::var_os("YAPFAST_STREAM_WORKER").is_none() {
+            eprintln!("YAPFAST_STREAM_WORKER isn't set; not watching a stream");
+            return;
+        }
+        control("/_control/voice-dead?streams").await;
+        let bob = states
+            .borrow()
+            .participants
+            .iter()
+            .find(|person| person.streaming)
+            .expect("someone streams")
+            .id
+            .clone();
+        commands.send(Command::Watch(bob)).unwrap();
+        let started = std::time::Instant::now();
+        while control_get("/_control/voice-dead").await["streams"] == 0 {
+            assert!(started.elapsed() < Duration::from_secs(10), "never asked");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let now = states.borrow().clone();
+        assert_eq!(now.phase, Phase::Connected, "the call goes on");
+        assert_eq!(now.watching.len(), 1, "still watching: {:?}", now.error);
+        assert!(now.error.is_none(), "{:?}", now.error);
+    };
+    tokio::select! {
+        ended = &mut call => panic!("the call ended: {ended:?}"),
+        () = steps => {}
+    }
+    control("/_control/voice-dead").await;
+    commands.send(Command::Leave).unwrap();
+    call.await.unwrap();
+}
+
+/// Reads one of the fake Discord's controls.
+async fn control_get(path: &str) -> serde_json::Value {
+    let server = yapfast_discord::client::test_server().unwrap();
+    let address = server.trim_start_matches("http://").trim_end_matches('/');
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let ask = format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    stream.write_all(ask.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    let body = answer.split_once("\r\n\r\n").unwrap().1;
+    serde_json::from_str(body).unwrap_or_else(|error| panic!("{error}: {body}"))
+}

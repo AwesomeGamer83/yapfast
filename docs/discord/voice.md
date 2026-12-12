@@ -52,6 +52,19 @@ wait expires. A stream moves the same way, with a new `STREAM_CREATE` and
 `STREAM_SERVER_UPDATE`: sharing sends to the new server, after waiting up to
 five seconds for it when the old connection ends, and watching connects again.
 
+Discord may also put a call on a voice server that's down: one that takes no
+connection, or takes it and never answers. A websocket not open in 3 s gets
+another tried beside it, up to three, and the first to open is used. A server
+that hasn't answered in 3 s, as a call joins, moves or recovers, has Yapfast
+ask Discord to check it (gateway op 5, then every 10 s), as Discord's client
+does; Discord names another with `VOICE_SERVER_UPDATE`, and the call drops the
+attempt under way for it. Joining and moving try again after a transport
+failure, for up to 35 s in all. A stream's server is checked the same way
+(op 21), its worker saying `Report::Unanswered`; a stream that fails ends
+alone, and the call goes on.
+`a_voice_server_that_never_answers_is_replaced` checks all three, with the
+fake's `POST /_control/voice-dead`.
+
 A join that fails says why in the dock. Discord's gateway errors are
 sentences of their own ("Discord disconnected while joining voice."); a
 voice server that fails says the step: "Couldn't connect to Discord voice:

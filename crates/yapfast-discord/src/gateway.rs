@@ -58,6 +58,8 @@ const HEARTBEAT_ACK: u64 = 11;
 const STREAM_CREATE: u64 = 18;
 const STREAM_DELETE: u64 = 19;
 const STREAM_WATCH: u64 = 20;
+const VOICE_SERVER_PING: u64 = 5;
+const STREAM_PING: u64 = 21;
 const STREAM_SET_PAUSED: u64 = 22;
 const REQUEST_SOUNDBOARD_SOUNDS: u64 = 31;
 const GUILD_SUBSCRIPTIONS_BULK: u64 = 37;
@@ -524,6 +526,19 @@ impl Gateway {
             }),
         )
         .await
+    }
+
+    /// Asks Discord to check the voice server of the call this account is
+    /// in, which doesn't answer: Discord may move the call to another, with
+    /// VOICE_SERVER_UPDATE.
+    pub async fn ping_voice_server(&mut self) -> Result<()> {
+        self.send(VOICE_SERVER_PING, serde_json::Value::Null).await
+    }
+
+    /// The same for a stream's server, answered with STREAM_SERVER_UPDATE.
+    pub async fn ping_stream_server(&mut self, stream_key: &str) -> Result<()> {
+        self.send(STREAM_PING, json!({"stream_key": stream_key}))
+            .await
     }
 
     /// Starts watching someone's stream, answered like [`Self::create_stream`].

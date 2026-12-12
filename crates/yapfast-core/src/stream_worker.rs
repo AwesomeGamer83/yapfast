@@ -362,6 +362,9 @@ pub enum Report {
     /// Whether the stream is on x264 after a GPU encoder it had failed, or
     /// gave way to an H264 the GPU doesn't encode.
     GpuEncodingFallback { active: bool },
+    /// The stream's server hasn't answered for a while; the job goes on
+    /// trying, or is sent to another.
+    Unanswered,
     /// Frames are flowing, at this size after scaling.
     Sharing { width: u32, height: u32 },
     /// Sharing: the video reaches the stream server. Watching: the first
@@ -951,6 +954,13 @@ impl Sink {
         if let Some(error) = self.audio_error.take() {
             report(Report::AudioError(error));
         }
+        if self
+            .video
+            .as_ref()
+            .is_some_and(|video| video.sender.take_unanswered())
+        {
+            report(Report::Unanswered);
+        }
         match self.video.as_ref().map(|video| video.sender.link()) {
             Some(Link::Connected) if !self.streaming => {
                 self.streaming = true;
@@ -1117,6 +1127,9 @@ fn watch(
             }));
             measured = (Instant::now(), received);
             decoded = 0;
+        }
+        if receiver.take_unanswered() {
+            report(Report::Unanswered);
         }
         if let Link::Ended(reason) = receiver.link() {
             bail!("Lost the stream: {reason}");

@@ -85,6 +85,9 @@
 // A Go Live stream's video is decrypted and its frames and keyframes
 // counted, and AV1's RTP aggregation and OBU framing are checked too. GET
 // /_control/video lists what each stream received.
+// /_control/voice-dead?calls (or ?streams) puts calls (streams) from then on a voice server that
+// takes connections and never answers, until the client has Discord check it (op 5, op 21); GET
+// counts those asks. POST
 // /_control/voice-move moves Alice's call in the server to another voice
 // server, or with ?channel=ID moves her to that channel on another voice
 // server, as a member who drags her there does; POST /_control/voice-kick
@@ -3636,6 +3639,24 @@ function gatewayMessage(ws: Socket, text: string) {
       }
       break;
     }
+    case 5: {
+      // Ping the voice server: one that's down is replaced.
+      dead.pings++;
+      const state = voice.get(ALICE);
+      if (!dead.calls || !state) break;
+      dead.calls = false;
+      const server = state.guild
+        ? { guild_id: state.guild, token: voiceToken }
+        : { guild_id: null, channel_id: state.channel, token: callToken(state.channel) };
+      send(ws, 0, { ...server, endpoint: voiceEndpoint(ws) }, "VOICE_SERVER_UPDATE");
+      break;
+    }
+    case 21: // Ping a stream's server, replaced the same way.
+      dead.streamPings++;
+      if (!dead.streams || !streams.has(d.stream_key)) break;
+      dead.streams = false;
+      send(ws, 0, streamServer(ws, d.stream_key), "STREAM_SERVER_UPDATE");
+      break;
     case 18: {
       // Go Live: only into the voice channel or DM call Alice is in.
       const guild: string | null = d.guild_id ?? null;
@@ -3816,7 +3837,7 @@ function gatewayMessage(ws: Socket, text: string) {
 
 /** Where a stream is served: the voice server, which carries no video. */
 function streamServer(ws: Socket, key: string) {
-  return { stream_key: key, guild_id: null, endpoint: voiceEndpoint(ws), token: `stream-token-${key}` };
+  return { stream_key: key, guild_id: null, endpoint: voiceEndpoint(ws, true), token: `stream-token-${key}` };
 }
 
 function endStream(key: string, reason: string) {
@@ -4005,7 +4026,17 @@ let voiceToken = VOICE_TOKEN;
 /** Whether POST /_control/voice-discovery?off has the voice server ignore
  *  address discovery. */
 let discoveryOff = false;
-const voiceEndpoint = (ws: Socket) => `${ws.data.origin.replace(/^http/, "ws")}/voice`;
+/** Whether calls, and streams, are on a voice server that's down until
+ *  Discord is asked to check it (op 5, op 21): it takes connections and never
+ *  answers, as POST /_control/voice-dead has it; and how often each was asked. */
+const dead = { calls: false, streams: false, pings: 0, streamPings: 0 };
+let deadServer: { port: number } | null = null;
+function deadEndpoint(): string {
+  deadServer ??= Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  return `ws://127.0.0.1:${deadServer.port}/voice`;
+}
+const voiceEndpoint = (ws: Socket, stream = false) =>
+  (stream ? dead.streams : dead.calls) ? deadEndpoint() : `${ws.data.origin.replace(/^http/, "ws")}/voice`;
 let ssrcs = 100;
 
 /** A stream's own socket, as op 14 answers it with its codec. */
@@ -9033,7 +9064,7 @@ const ENV_IDS = 1_450_000_000_000_000_000n;
  *  and channels. */
 const GENERIC_CONTROLS = new Set([
   "media-requests", "history", "forwards", "gif-selects", "nitro", "profile", "profile-reset", "server-profile", "health", "presence", "logouts",
-  "voice-identifies", "voice-primes", "voice-changes", "call-audio", "call-video", "voice-link", "voice-drop", "voice-move", "voice-kick",
+  "voice-identifies", "voice-primes", "voice-changes", "call-audio", "call-video", "voice-link", "voice-drop", "voice-dead", "voice-move", "voice-kick",
   "stream-move", "sessions", "other-session", "cookies", "list-requests", "audit-log", "slow", "gateway-reconnect", "qr-scan",
   "qr-confirm", "qr-captcha", "qr-cancel", "qr-expire", "voice-audio", "video", "stream-codec",
   "drop-stream-codec-update", "reactor-pages",
@@ -9813,6 +9844,16 @@ const server = Bun.serve<SocketData>({
     if (req.method === "POST" && path === "/_control/voice-discovery") {
       discoveryOff = url.searchParams.has("off");
       return new Response(`address discovery ${discoveryOff ? "ignored" : "answered"}\n`);
+    }
+    if (req.method === "POST" && path === "/_control/voice-dead") {
+      // ?calls or ?streams: where they go next doesn't answer.
+      dead.calls = url.searchParams.has("calls");
+      dead.streams = url.searchParams.has("streams");
+      dead.pings = dead.streamPings = 0;
+      return new Response("voice servers down until pinged\n");
+    }
+    if (req.method === "GET" && path === "/_control/voice-dead") {
+      return Response.json({ pings: dead.pings, streams: dead.streamPings });
     }
     if (req.method === "POST" && path === "/_control/voice-drop") {
       const calls = [...voiceSockets].filter((ws) => !ws.data.stream && ws.data.callKey && !ws.data.silent);

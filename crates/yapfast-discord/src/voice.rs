@@ -48,6 +48,9 @@ pub trait Listener: Send + Sync + 'static {
     fn tick(&self, voices: &[(u64, &[i16])]);
     /// The call ended after a voice failure, including any wait for a move.
     fn disconnected(&self, reason: &str);
+    /// The voice server hasn't answered for a while, as the call connects,
+    /// moves or recovers; the call goes on trying.
+    fn unanswered(&self) {}
     /// Once, on the call's thread, before it connects. The thread decodes
     /// and mixes what plays, so this can raise its priority.
     fn on_call_thread(&self) {}
@@ -220,15 +223,27 @@ impl Call {
     /// to another voice server, or someone moves this account to another
     /// channel of the server. What plays carries on there.
     pub async fn move_to(&mut self, server: &VoiceServer, channel_id: &str) -> Result<()> {
+        self.moving(server, channel_id)?.await
+    }
+
+    /// Starts the move [`Self::move_to`] waits for. A move started before
+    /// this one is done gives way to the next.
+    pub fn moving(
+        &self,
+        server: &VoiceServer,
+        channel_id: &str,
+    ) -> Result<impl Future<Output = Result<()>> + Send + use<>> {
         let identity = identity(server, &self.server_id, channel_id)?;
         let (reply, replied) = oneshot::channel();
         if self.orders.send(Order::Move(identity, reply)).is_err() {
             bail!("the call has ended");
         }
-        replied
-            .await
-            .context("the call ended while moving")?
-            .context("could not connect to Discord voice")
+        Ok(async {
+            replied
+                .await
+                .context("the call ended while moving")?
+                .context("could not connect to Discord voice")
+        })
     }
 
     /// Sends this input's audio from now on, replacing any before it.

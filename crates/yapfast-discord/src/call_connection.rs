@@ -29,7 +29,7 @@ use crate::{
     dave::Dave,
     opus, rtp,
     voice::{Connected, FRAME, Listener, MOVE_GRACE, Surplus},
-    voice_connection::{Closed, Connection, Identity, lock, receive, send_json},
+    voice_connection::{Closed, Connection, Identity, lock, noticing, receive, send_json},
 };
 
 /// The microphone's bit rate unless changed; it goes in stereo in Opus's
@@ -172,9 +172,15 @@ async fn run(
     stats: Arc<CallStats>,
     connected: Arc<Connected>,
     mut orders: mpsc::UnboundedReceiver<Order>,
-    ready: oneshot::Sender<Result<()>>,
+    mut ready: oneshot::Sender<Result<()>>,
 ) {
-    let mut connection = match Connection::open(&identity, codecs(), &[], true).await {
+    let first = tokio::select! {
+        biased;
+        // The call was left, or moved to another server, before it connected.
+        () = ready.closed() => return,
+        first = open(&identity, &listener) => first,
+    };
+    let mut connection = match first {
         Ok(connection) => {
             let _ = ready.send(Ok(()));
             connection
@@ -226,7 +232,16 @@ async fn run(
             }
             Ended::Moved(to, reply) => {
                 let _ = connection.ws.close(None).await;
-                match Connection::open(&to, codecs(), &[], true).await {
+                let moved = tokio::select! {
+                    biased;
+                    // Left, or moved on before this server answered.
+                    order = media.wait_for_order(connection.video, &mut orders) => {
+                        interrupted = Some(order);
+                        continue 'call;
+                    }
+                    moved = open(&to, &listener) => moved,
+                };
+                match moved {
                     Ok(moved) => {
                         connection = moved;
                         identity = to;
@@ -289,7 +304,7 @@ async fn run(
                         interrupted = Some(order);
                         continue 'call;
                     }
-                    result = recover => result,
+                    result = noticing(recover, || listener.unanswered()) => result,
                 };
                 match recovered {
                     Ok(None) => {}
@@ -308,6 +323,30 @@ async fn run(
             }
         }
     }
+}
+
+/// Connects the call to a voice server it hasn't been on, trying again after
+/// a transport failure, as recovering a dropped connection does.
+async fn open(identity: &Identity, listener: &Arc<dyn Listener>) -> Result<Connection> {
+    let trying = async {
+        let mut attempts = 0;
+        loop {
+            let error = match Connection::open(identity, codecs(), &[], true).await {
+                Ok(connection) => return Ok(connection),
+                Err(error) => error,
+            };
+            if attempts >= RETRIES || stops_recovery(&error) || !retryable_open(&error) {
+                return Err(error);
+            }
+            tracing::info!(
+                error = format!("{error:#}"),
+                "couldn't connect to the voice server; trying again"
+            );
+            attempts += 1;
+            tokio::time::sleep(RECOVERY_WAIT * attempts).await;
+        }
+    };
+    noticing(trying, || listener.unanswered()).await
 }
 
 /// Whether a tick reads another datagram waiting in the socket, having read

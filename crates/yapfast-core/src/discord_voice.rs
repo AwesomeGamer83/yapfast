@@ -20,7 +20,7 @@ use yapfast_discord::{
 
 use crate::{
     camera::{self, Opening},
-    discord_audio::{self, Capture, Hearing, Speakers},
+    discord_audio::{self, CallNews, Capture, Hearing, Speakers},
     discord_video::{Filming, Watching as Cameras},
     ring::{Ringer, Tone},
     soundboard::Soundboard,
@@ -243,6 +243,25 @@ async fn rung(ringing: &mut Ringing) -> Result<bool> {
     }
 }
 
+/// The call moving to another voice server, until it's connected there.
+type Moving = Option<(
+    VoiceServer,
+    Pin<Box<dyn Future<Output = Result<Result<()>, tokio::time::error::Elapsed>> + Send>>,
+)>;
+
+/// The server the call moved to and how that went, or never while it isn't
+/// moving.
+async fn moved(moving: &mut Moving) -> (VoiceServer, Result<()>) {
+    let Some((_, connecting)) = moving else {
+        return std::future::pending().await;
+    };
+    let went = connecting.await.unwrap_or_else(|_| {
+        Err(anyhow::anyhow!("the voice server took too long to answer"))
+    });
+    let (server, _) = moving.take().expect("awaited above");
+    (server, went)
+}
+
 /// Watching someone's stream: Discord's answer, then a worker showing it.
 struct Watch {
     key: String,
@@ -394,8 +413,8 @@ pub(crate) async fn call(
         .clone_into(&mut state.name);
     snapshots.send_replace(state.clone());
 
-    let (ended, mut endings) = mpsc::unbounded_channel();
-    let hearing = Arc::new(Hearing::new(ended));
+    let (news, mut call_news) = mpsc::unbounded_channel();
+    let hearing = Arc::new(Hearing::new(news));
     // From before joining, so that a move while connecting is heard.
     let mut live = discord.live();
     let mut joining: Joining<'_> = Box::pin(async {
@@ -430,6 +449,12 @@ pub(crate) async fn call(
                 bail!("Discord voice took too long to connect. Try again.");
             }
             result = &mut joining => break result,
+            // Discord may have it on a server that's down, which this has it
+            // check; moved below, if so.
+            Some(CallNews::Unanswered) = call_news.recv() => {
+                tracing::info!(kind = kind(guild), "the call's voice server doesn't answer; asking Discord to check it");
+                discord.ping_voice_server();
+            }
             Ok(event) = live.recv() => match event {
                 // Joined on another client meanwhile, which has the call now.
                 Live::VoiceElsewhere { .. } => {
@@ -477,6 +502,8 @@ pub(crate) async fn call(
     let mut watches: Vec<Watch> = Vec::new();
     // Ringing the others while they haven't come, with the ringback heard meanwhile.
     let mut ringing: Ringing = None;
+    // Moving to another voice server, and which.
+    let mut moving: Moving = None;
     let mut ringback: Option<Ringer> = None;
     // Discord wouldn't ring them, which the call says until someone comes.
     let mut unrung = false;
@@ -889,6 +916,12 @@ pub(crate) async fn call(
                                 starting = Some(Box::pin(async move { discord.go_live(&guild, &channel).await }));
                             }
                         }
+                        Some(Report::Unanswered) => {
+                            if let Some(key) = share.as_ref().and_then(|going| going.key.as_ref()) {
+                                tracing::info!("the stream's server doesn't answer; asking Discord to check it");
+                                discord.ping_stream_server(key);
+                            }
+                        }
                         Some(Report::Streaming) => {
                             if let Some(sharing) = state.sharing.as_mut() {
                                 sharing.phase = SharePhase::Live;
@@ -1009,6 +1042,10 @@ pub(crate) async fn call(
                                 frames.unlink();
                             }
                         }
+                        WatchEvent::Report(Some(Report::Unanswered)) => {
+                            tracing::info!("the watched stream's server doesn't answer; asking Discord to check it");
+                            discord.ping_stream_server(&watches[at].key);
+                        }
                         WatchEvent::Report(Some(Report::Streaming)) => {
                             if let Some(watching) = watches[at].shown(state) {
                                 watching.opening = false;
@@ -1113,20 +1150,13 @@ pub(crate) async fn call(
                     // Discord moved the call to another voice server: the
                     // call carries on there.
                     Live::VoiceMoved { guild: moved, server: next } if moved == guild => {
-                        if next.endpoint != server.endpoint || next.token != server.token || next.session_id != server.session_id {
+                        let at = moving.as_ref().map_or(&server, |(to, _)| to);
+                        if next.endpoint != at.endpoint || next.token != at.token || next.session_id != at.session_id {
                             tracing::info!("Discord moved the call to another voice server");
-                            match tokio::time::timeout(MOVE_TIMEOUT, call.move_to(&next, &channel)).await {
-                                Ok(Ok(())) => {
-                                    state.server_host = Some(voice_server_host(&next.endpoint).into());
-                                    server = next;
-                                    snapshots.send_replace(state.clone());
-                                }
-                                Ok(Err(error)) => {
-                                    tracing::warn!(error = format!("{error:#}"), "could not follow the call to its new voice server");
-                                    bail!("Discord moved the call to another voice server, and Yapfast couldn't connect to it. Join again.");
-                                }
-                                Err(_) => bail!("Discord moved the call to another voice server, which took too long to answer. Join again."),
-                            }
+                            // In place of a move that isn't done, as when
+                            // that server doesn't answer either.
+                            let connecting = call.moving(&next, &channel)?;
+                            moving = Some((next, Box::pin(tokio::time::timeout(MOVE_TIMEOUT, connecting))));
                         }
                     }
                     // Or a stream this account shares or watches.
@@ -1152,10 +1182,27 @@ pub(crate) async fn call(
                     }
                     _ => {}
                 },
-                Some(reason) = endings.recv() => {
-                    tracing::warn!(%reason, "Discord voice disconnected");
-                    bail!("Discord voice disconnected. Join again to reconnect.");
-                }
+                (next, went) = moved(&mut moving) => match went {
+                    Ok(()) => {
+                        state.server_host = Some(voice_server_host(&next.endpoint).into());
+                        server = next;
+                        snapshots.send_replace(state.clone());
+                    }
+                    Err(error) => {
+                        tracing::warn!(error = format!("{error:#}"), "could not follow the call to its new voice server");
+                        bail!("Discord moved the call to another voice server, and Yapfast couldn't connect to it. Join again.");
+                    }
+                },
+                Some(news) = call_news.recv() => match news {
+                    CallNews::Unanswered => {
+                        tracing::info!(kind = kind(guild), "the call's voice server stopped answering; asking Discord to check it");
+                        discord.ping_voice_server();
+                    }
+                    CallNews::Ended(reason) => {
+                        tracing::warn!(%reason, "Discord voice disconnected");
+                        bail!("Discord voice disconnected. Join again to reconnect.");
+                    }
+                },
                 // Discord's client says why in the DM, then leaves.
                 () = &mut alone_until, if by_myself => {
                     if idle(&discord_states.borrow(), guild, &channel) {
@@ -1207,8 +1254,9 @@ pub(crate) async fn call(
     result
 }
 
-/// How long connecting to the voice server a call moved to may take.
-const MOVE_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long connecting to the voice server a call moved to may take, with
+/// its retries.
+const MOVE_TIMEOUT: Duration = Duration::from_secs(35);
 
 /// Opens the chosen speakers, or the system default if they're gone.
 fn open_discord_speakers(

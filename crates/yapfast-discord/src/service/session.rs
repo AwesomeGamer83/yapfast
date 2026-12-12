@@ -625,6 +625,10 @@ impl Session<'_> {
                     .await
             }
             Request::EndStream { stream_key } => self.streams.end(gateway, &stream_key).await,
+            Request::PingVoiceServer => gateway.ping_voice_server().await,
+            Request::PingStreamServer { stream_key } => {
+                gateway.ping_stream_server(&stream_key).await
+            }
             Request::PauseStream { stream_key, paused } => {
                 gateway.pause_stream(&stream_key, paused).await
             }
