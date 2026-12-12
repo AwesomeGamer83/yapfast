@@ -8,15 +8,15 @@ use std::time::Duration;
 use iced::{
     Alignment, Border, Color, Element, Length, Padding,
     advanced::{Shell, renderer},
-    widget::{Space, column, container, opaque, row, text},
+    widget::{Space, column, container, opaque, row, stack, text, tooltip},
     window,
 };
 use yapfast_core::chat::ChatRoom;
 
-use super::{Event, ringing, who_is_here};
+use super::{Event, ringing, stage::CONTROLS_HEIGHT, who_is_here};
 use crate::{
     app::{App, Message},
-    controls::{self, Kind, call_button},
+    controls::{self, Kind, call_button, call_pill},
     dialog::dialog,
     fonts::BOLD,
     pictures::{Face, GroupIcon, Icon, room_group_icon},
@@ -34,13 +34,15 @@ const MESSAGES_LEAST: f32 = 120.0;
 /// The grip along its bottom edge.
 const GRIP: f32 = 7.0;
 const INVITE: f32 = 210.0;
-/// The pictures of who's in a call this account isn't in, between which
-/// they grow with the panel, and the space between two.
-const FACE_LEAST: f32 = 24.0;
-const FACE_MOST: f32 = 160.0;
-const FACE_GAP: f32 = 8.0;
-/// What's under them at its one size: the line of words and the buttons.
-const INVITE_WORDS: f32 = 92.0;
+/// The pictures of who's in a call this account isn't in, as Discord's
+/// client has them: this large, smaller only where the panel is too short
+/// or narrow, and the space between two.
+const FACE_LEAST: f32 = 16.0;
+const FACE_MOST: f32 = 80.0;
+const FACE_GAP: f32 = 16.0;
+/// How far over the panel's foot the room they're in the middle of ends,
+/// which has them a little above the panel's own middle.
+const FACES_FOOT: f32 = 41.0;
 /// How much of the room it takes beside the messages', more while a tile
 /// shows large.
 const SHARE: f32 = 0.8;
@@ -115,20 +117,16 @@ mod panel_tests {
     }
 
     #[test]
-    fn the_invitations_pictures_grow_with_the_panel() {
-        let side = |width, height, people| invite_fit(iced::Size::new(width, height), people).0;
-        assert_eq!(side(900.0, INVITE - GRIP, 3), 62.0, "until dragged");
-        assert!(side(900.0, 300.0, 3) > 110.0, "taller");
-        assert_eq!(side(900.0, 700.0, 3), FACE_MOST);
-        assert!(side(400.0, 700.0, 10) < 40.0, "ten still fit across");
-        // All of it fits, however short.
-        let mut last = 0.0;
+    fn the_invitations_pictures_are_discords_size_where_they_fit() {
+        let side = |width, height, people| face_side(iced::Size::new(width, height), people);
+        assert_eq!(side(900.0, INVITE - GRIP, 3), FACE_MOST, "until dragged");
+        assert_eq!(side(900.0, 700.0, 3), FACE_MOST, "no larger in a tall one");
+        assert!(side(400.0, 700.0, 10) < 24.0, "ten still fit across");
+        // Clear of the buttons however short the panel is.
         for height in (CALL_LEAST - GRIP) as u32..800 {
             let height = height as f32;
-            let (side, gap) = invite_fit(iced::Size::new(900.0, height), 3);
-            assert!(side >= last, "never smaller as it grows: {height}");
-            assert!(side + INVITE_WORDS + 4.0 * gap <= height + 0.5, "{height}");
-            last = side;
+            let foot = (height - FACES_FOOT + side(900.0, height, 3)) / 2.0;
+            assert!(foot <= height - CONTROLS_HEIGHT, "{height}");
         }
     }
 
@@ -197,70 +195,84 @@ pub fn dm_call_view(app: &App) -> Option<Element<'_, Message>> {
     )
 }
 
-/// How large the pictures of `people` are in an invitation of `size`, as
-/// large as leaves the words and buttons their own size, and the space
-/// around and between its parts, which grows with it too.
-fn invite_fit(size: iced::Size, people: usize) -> (f32, f32) {
-    let gap = (size.height * 0.06).clamp(8.0, 28.0);
+/// How large the pictures of `people` are in an invitation of `size`: in
+/// the middle of what's over [`FACES_FOOT`], clear of the buttons' row.
+fn face_side(size: iced::Size, people: usize) -> f32 {
     let people = people.max(1) as f32;
-    let tall = size.height - INVITE_WORDS - 4.0 * gap;
-    let wide = (size.width - 2.0 * gap - (people - 1.0) * FACE_GAP) / people;
+    let tall = size.height + FACES_FOOT - 2.0 * CONTROLS_HEIGHT;
+    let wide = (size.width - (people + 1.0) * FACE_GAP) / people;
     // Even, so its middle stays on a whole pixel as it's dragged.
     let side = (tall.min(wide) / 2.0).floor() * 2.0;
-    (side.clamp(FACE_LEAST, FACE_MOST), gap)
+    side.clamp(FACE_LEAST, FACE_MOST)
 }
 
-/// A DM's call this account isn't in, in a panel of `size`: who is, and a
-/// way to join it, or to answer it when it rings.
+/// A DM's call this account isn't in, in a panel of `size`, laid out as the
+/// call is once in it: who is, in the middle, and at the foot, where the
+/// call's controls are, a way to join it, or to answer it when it rings.
 fn call_invite<'a>(app: &'a App, room: &'a ChatRoom, size: iced::Size) -> Element<'a, Message> {
     let theme = &app.theme;
-    let (side, gap) = invite_fit(size, room.people.len());
+    let tip = |of: Element<'a, Message>, words: &'a str| {
+        tooltip(of, controls::tip(theme, words), tooltip::Position::Top).gap(6)
+    };
+    let side = face_side(size, room.people.len());
     let mut faces = row![].spacing(FACE_GAP);
     for person in &room.people {
-        faces =
-            faces.push(
-                app.ctx()
-                    .avatar(person.avatar.as_deref(), &person.name, side, side / 2.0, 1.0),
-            );
+        let face =
+            app.ctx()
+                .avatar(person.avatar.as_deref(), &person.name, side, side / 2.0, 1.0);
+        faces = faces.push(tip(face, &person.name));
     }
     let incoming = room.incoming;
-    let note = match (incoming, room.people.is_empty()) {
-        (true, true) => "Incoming call.".to_owned(),
-        (true, false) => format!("{} calling you.", who_is_here(&room.people)),
-        (false, _) => format!("{} in the call.", who_is_here(&room.people)),
-    };
     let can_join = app.client.state().can_join_voice(&room.id);
-    let mut buttons = row![].spacing(16);
-    if incoming {
-        buttons = buttons.push(call_button(
-            app.look().glyph(Icon::PhoneOff, 22, iced::Color::WHITE),
-            "Decline",
-            theme.danger,
+    let answer = |icon, words, fill, accept: bool| {
+        let can = can_join || !accept;
+        let pill = call_pill(
+            app.look().glyph(icon, 22, iced::Color::WHITE),
+            fill,
             theme,
-            Some(Message::Call(Event::Answer(room.id.clone(), false))),
-        ));
-    }
-    buttons = buttons.push(call_button(
-        app.look().glyph(Icon::Phone, 22, iced::Color::WHITE),
-        if incoming { "Accept" } else { "Join the call" },
-        theme.live,
-        theme,
-        can_join.then(|| Message::Call(Event::Answer(room.id.clone(), true))),
-    ));
-    container(
-        column![
-            (!room.people.is_empty()).then_some(faces),
-            text(note)
-                .size(15)
-                .color(theme.secondary)
-                .align_x(Alignment::Center),
-            buttons,
-        ]
-        .spacing(gap)
-        .padding(gap)
-        .align_x(Alignment::Center),
-    )
-    .center(Length::Fill)
+            can.then(|| Message::Call(Event::Answer(room.id.clone(), accept))),
+        );
+        tip(pill, words)
+    };
+    let buttons = row![
+        incoming.then(|| answer(Icon::PhoneOff, "Decline", theme.danger, false)),
+        answer(
+            Icon::Phone,
+            if incoming { "Accept" } else { "Join the call" },
+            theme.live,
+            true,
+        ),
+    ]
+    .spacing(12);
+    // The words over the call, where it has its own.
+    let note = incoming.then(|| {
+        let words = if room.people.is_empty() {
+            "Incoming call.".to_owned()
+        } else {
+            format!("{} calling you.", who_is_here(&room.people))
+        };
+        container(text(words).size(14).color(theme.muted))
+            .center_x(Length::Fill)
+            .padding(Padding::from([16, 16]))
+    });
+    stack![
+        container(faces).center(Length::Fill).padding(Padding {
+            bottom: FACES_FOOT,
+            ..Padding::ZERO
+        }),
+        container(
+            container(buttons)
+                .padding(Padding {
+                    top: 8.0,
+                    bottom: 16.0,
+                    ..Padding::ZERO
+                })
+                .center_y(CONTROLS_HEIGHT),
+        )
+        .center_x(Length::Fill)
+        .align_bottom(Length::Fill),
+        note,
+    ]
     .into()
 }
 

@@ -2328,7 +2328,6 @@ fn the_dm_call_panels_grip_stays_under_the_pointer() {
         app.client.dispatch(Action::Open("riley".into()));
         let _ = app.sync();
         assert_eq!(crate::call::stage::voice_here(&app), in_it);
-        assert_eq!(shows(&app, "Join the call"), !in_it);
         let bar = crate::window_bar::bar_height(&app);
         assert_eq!(bar > 0.0, own_bar);
         let x = crate::conversation::chat_left(&app) + 200.0;
@@ -2611,4 +2610,38 @@ fn show_members_works_with_a_click(dm: bool) {
     live.frame(&mut app, &[], middle);
     live_click(&mut live, &mut app, pill);
     assert!(!crate::call::members_hidden(&app), "the members show (in a DM {dm})");
+}
+
+/// Out of a DM's call, the button to join it is at the panel's foot where
+/// the controls are once in it, however tall the panel is dragged.
+#[test]
+fn a_dm_calls_join_button_is_where_its_controls_are() {
+    let (mut app, _folder, _) = in_call();
+    super::change(&mut app, |state| {
+        let riley = state.rooms.iter_mut().find(|room| room.id == "riley").expect("Riley's DM");
+        let riley = std::sync::Arc::make_mut(riley);
+        riley.capabilities.dm_calls = true;
+        riley.people = vec![yapfast_core::chat::VoicePerson {
+            id: "riley".into(),
+            name: "Riley".into(),
+            ..Default::default()
+        }];
+    });
+    app.client.dispatch(Action::Open("riley".into()));
+    let _ = app.sync();
+    let left = crate::conversation::chat_left(&app);
+    let middle = (left + crate::conversation::chat_right(&app)) / 2.0;
+    for height in [None, Some(160.0), Some(420.0)] {
+        app.layout.dm_call_height = height;
+        let (grip, _) = grip_rows(&app, left + 200.0).expect("the grip");
+        let frame = app.shell.frame;
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), frame, app.view());
+        // The controls' buttons are 52 px tall, 16 px over the grip.
+        ui.point_at(Point::new(middle, grip - 16.0 - 26.0));
+        ui.simulate(iced_test::simulator::click());
+        let joins = ui.into_messages().any(|message| {
+            matches!(message, crate::app::Message::Call(Event::Answer(room, true)) if &*room == "riley")
+        });
+        assert!(joins, "{height:?}");
+    }
 }

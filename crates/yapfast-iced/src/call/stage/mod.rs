@@ -50,7 +50,7 @@ fn chip_width(name: &str, marks: usize, live: bool) -> f32 {
 }
 
 /// The controls' row under the stage: 8 px over the buttons, 16 under.
-const CONTROLS_HEIGHT: f32 = 8.0 + ROUND + 16.0;
+pub(super) const CONTROLS_HEIGHT: f32 = 8.0 + ROUND + 16.0;
 /// The Hide/Show Members capsule (`60 × 32`), 8 px into the strip's top
 /// when shown, and 6 px above the bottom of the stage (14 px over the
 /// controls' buttons) when hidden.

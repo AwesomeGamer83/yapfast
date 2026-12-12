@@ -1730,12 +1730,31 @@ pub fn call_button<'a, M: Clone + 'a>(
     theme: &Theme,
     message: Option<M>,
 ) -> Element<'a, M> {
+    let opacity = if message.is_some() { 1.0 } else { 0.5 };
+    column![
+        call_pill(face, fill, theme, message),
+        text(label)
+            .size(13)
+            .color(crate::style::faded(theme.secondary, opacity))
+    ]
+    .spacing(6)
+    .align_x(Alignment::Center)
+    .into()
+}
+
+/// [`call_button`] without its label.
+pub fn call_pill<'a, M: Clone + 'a>(
+    face: crate::widgets::Pic,
+    fill: Color,
+    theme: &Theme,
+    message: Option<M>,
+) -> Element<'a, M> {
     let lit = crate::theme::mix(fill, Color::BLACK, 0.85);
     let opacity = if message.is_some() { 1.0 } else { 0.5 };
     let radius = theme.surface_radius("button", 24.0);
     let border = theme.surface_border("button", 24.0, 0.0, Color::TRANSPARENT);
     let shadow = theme.surface_shadow("button", Shadow::default());
-    let pill = button(face.boxed(Length::Fill))
+    button(face.boxed(Length::Fill))
         .padding(0)
         .width(64)
         .height(48)
@@ -1750,16 +1769,8 @@ pub fn call_button<'a, M: Clone + 'a>(
             },
             shadow,
             ..Default::default()
-        });
-    column![
-        pill,
-        text(label)
-            .size(13)
-            .color(crate::style::faded(theme.secondary, opacity))
-    ]
-    .spacing(6)
-    .align_x(Alignment::Center)
-    .into()
+        })
+        .into()
 }
 
 /// One of the dock's wide buttons: 32 px tall, its icon in the middle, on
