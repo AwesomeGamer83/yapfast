@@ -260,6 +260,9 @@ pub trait Desktop: Send + Sync {
     /// after one was unplugged; and shrinks it to the work area of the
     /// monitor it's on if it no longer fits there.
     fn put_window(&self, _window: &dyn iced::window::Window, _at: [i32; 2]) {}
+    /// Told before `window` goes full screen (`on`) and after it's back:
+    /// on Windows, a maximized one covers the taskbar too only so.
+    fn cover_screen(&self, _window: &dyn iced::window::Window, _on: bool) {}
     /// The window's icon where the window carries one (X11), as RGBA.
     fn window_icon(&self, _root: &Path, _choice: &IconChoice) -> Option<(Vec<u8>, u32, u32)> {
         None

@@ -49,6 +49,8 @@ mod tray;
 #[cfg(feature = "desktop")]
 mod update;
 #[cfg(all(windows, feature = "desktop"))]
+mod full_screen;
+#[cfg(all(windows, feature = "desktop"))]
 mod window_place;
 
 use anyhow::{Context, Result, bail};

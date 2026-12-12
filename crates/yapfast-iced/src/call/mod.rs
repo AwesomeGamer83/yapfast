@@ -794,7 +794,7 @@ pub fn fit_screen(app: &mut App) -> Task<Message> {
             if already {
                 Task::none()
             } else {
-                window::set_mode(id, window::Mode::Fullscreen)
+                cover_screen(id, true).chain(window::set_mode(id, window::Mode::Fullscreen))
             }
         }
         (Some((made, already)), None) => {
@@ -802,10 +802,18 @@ pub fn fit_screen(app: &mut App) -> Task<Message> {
             if already || window != Some(made) {
                 Task::none()
             } else {
-                window::set_mode(made, window::Mode::Windowed)
+                window::set_mode(made, window::Mode::Windowed).chain(cover_screen(made, false))
             }
         }
     }
+}
+
+/// See [`crate::Desktop::cover_screen`].
+fn cover_screen(id: iced::window::Id, on: bool) -> Task<Message> {
+    iced::window::run(id, move |window| {
+        crate::desktop::desktop().cover_screen(window, on);
+    })
+    .discard()
 }
 
 /// Noise suppression off, or back on to the kind last used before Off

@@ -275,6 +275,15 @@ impl yapfast_iced::Desktop for Shell {
         let _ = (window, at);
     }
 
+    fn cover_screen(&self, window: &dyn yapfast_iced::Window, on: bool) {
+        #[cfg(windows)]
+        if let Some(window) = win32(window) {
+            crate::full_screen::cover(window, on);
+        }
+        #[cfg(not(windows))]
+        let _ = (window, on);
+    }
+
     fn monitor_scale(&self, window: &dyn yapfast_iced::Window) -> Option<f32> {
         #[cfg(windows)]
         {

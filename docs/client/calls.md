@@ -40,7 +40,9 @@ The call's views and what they do are in `call/`.
   goes full screen too, the stage over the whole window and the window
   full screen on the desktop until Escape, the button, a double click, or
   the tile or the call going (`call::fit_screen`, after every update). A
-  window the desktop had full screen already stays so after. Closed to
+  window the desktop had full screen already stays so after. On Windows
+  a maximized window is told to cover the taskbar's strip as well, which
+  winit leaves out of it (`Desktop::cover_screen`). Closed to
   the tray meanwhile, the tile is back in the call and the next window
   opens as a window; brought forward while full screen, it stays so. A
   stream or screen share shown large (not a camera) comes closer with the
