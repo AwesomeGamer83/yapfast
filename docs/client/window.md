@@ -259,7 +259,9 @@ clipboard worker.
   list's last 12 px, or while it's dragged, it thickens to 8 px and its
   ink gets plainer, over 150 ms. A press on the thumb holds it where it's
   pressed, a press beside it brings its middle there, and it follows the
-  pointer until the button lifts. It's never shorter than 24 px, and a
+  pointer until the button lifts, held there each frame even as the list
+  changes length under it (the timeline measuring rows as they come into
+  view). It's never shorter than 24 px, and a
   list that holds less than a pixel more than it shows has none.
 - Autoscroll (`widgets::Autoscroll`, round the whole window): a middle
   click (outside a text field, where it pastes) on a list that has more than

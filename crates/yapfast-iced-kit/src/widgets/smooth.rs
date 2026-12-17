@@ -434,6 +434,23 @@ impl<M> Hooks<M> for Smooth<M> {
                 return;
             }
             iced::Event::Window(window::Event::RedrawRequested(now)) => {
+                // A held thumb stays where it was taken. What the list holds
+                // can change length under it as rows coming into view are
+                // measured, which moves the thumb off the pointer until the
+                // pointer moves again: the list goes back to where the
+                // pointer has the thumb. Half a pixel is rounding.
+                if state.bar.held.is_some()
+                    && let Some(pointer) = at.cursor.position()
+                {
+                    let rooms = self.rooms(child);
+                    state.bar.rooms = rooms;
+                    let tracks = bar::tracks(at.bounds, rooms, self.down, self.across);
+                    let by = state.bar.drag(pointer, &tracks);
+                    if by.x.abs() >= 0.5 || by.y.abs() >= 0.5 {
+                        self.move_by(child, by);
+                        shell.request_redraw();
+                    }
+                }
                 if state.flick.moving() {
                     let flick = &mut state.flick;
                     let trace = frames::on();
@@ -863,6 +880,32 @@ mod tests {
         ]);
         let seen = offsets(ui);
         assert_eq!(seen, [360.0]);
+    }
+
+    #[test]
+    fn a_held_thumb_stays_under_the_pointer_as_the_list_moves_under_it() {
+        let mut ui = Simulator::with_size(Settings::default(), Size::new(300.0, 400.0), list());
+        let start = Instant::now();
+        // Held 10 px down the thumb at the list's top.
+        let held = Point::new(295.0, 10.0);
+        ui.point_at(held);
+        ui.simulate([Event::Mouse(mouse::Event::ButtonPressed(
+            mouse::Button::Left,
+        ))]);
+        // The list moves without the pointer, as rows measured as they come
+        // into view move it.
+        ui.simulate([Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+        })]);
+        for millis in [16, 32, 100, 300, 316] {
+            ui.simulate([frame(start + Duration::from_millis(millis))]);
+        }
+        let seen = offsets(ui);
+        let last = seen.last().copied().unwrap_or(0.0);
+        assert!(
+            last.abs() < 0.5,
+            "back where the pointer holds the thumb, within rounding: {seen:?}"
+        );
     }
 
     #[test]
