@@ -788,6 +788,21 @@ pub enum Notice {
 
 /// A message object, from the API or the gateway. Kinds Yapfast doesn't show,
 /// such as boosts, give `None`.
+/// Whether the message's text is only the link its picture or GIF came
+/// from, which Discord's client leaves out: the embed's own address, or one
+/// link alone that a GIF or picture came of with no card beside it, as a
+/// short link (`tenor.com/abc.gif`) leads to a page the embed names instead.
+fn hides_link(content: &str, embeds: &embed::Parsed) -> bool {
+    let content = content.trim();
+    if embeds.hides.iter().any(|link| link == content) {
+        return true;
+    }
+    !embeds.hides.is_empty()
+        && embeds.embeds.is_empty()
+        && (content.starts_with("https://") || content.starts_with("http://"))
+        && !content.contains(char::is_whitespace)
+}
+
 pub fn parse(value: &Value) -> Option<Message> {
     let kind = value["type"].as_u64().unwrap_or(DEFAULT);
     // A thread's first message shows the one it was started from, as
@@ -999,7 +1014,7 @@ pub fn parse(value: &Value) -> Option<Message> {
     } else {
         embed::parse(&shown["embeds"])
     };
-    if embeds.hides.iter().any(|link| link == content.trim()) {
+    if hides_link(&content, &embeds) {
         content.clear();
     }
     // A message of components alone shows its files only where its
@@ -2893,6 +2908,32 @@ mod tests {
         assert_eq!(lasted(10_000), "a few seconds");
         assert_eq!(lasted(50 * 60_000), "an hour");
         assert_eq!(lasted(150 * 60_000), "3 hours");
+    }
+
+    #[test]
+    fn a_gif_sent_by_its_link_shows_without_the_link() {
+        let gif = |content: &str| {
+            parse(&json!({
+                "id": "1300000000000000000",
+                "type": 0,
+                "content": content,
+                "author": {"id": "1", "username": "me"},
+                "embeds": [{"type": "gifv", "url": "https://tenor.com/view/cat-gif-42",
+                    "thumbnail": {"url": "https://media.tenor.com/cat.png", "proxy_url": "https://media/cat.png", "width": 498, "height": 280},
+                    "video": {"url": "https://media.tenor.com/cat.mp4", "proxy_url": "https://media/cat.mp4", "width": 498, "height": 280}}],
+            }))
+            .unwrap()
+            .content
+        };
+        assert_eq!(gif("https://tenor.com/view/cat-gif-42"), "", "the embed's own link");
+        assert_eq!(gif("https://tenor.com/bQ5F.gif"), "", "a short link to it");
+        assert_eq!(gif(" https://tenor.com/bQ5F.gif
+"), "");
+        assert_eq!(
+            gif("so true https://tenor.com/bQ5F.gif"),
+            "so true https://tenor.com/bQ5F.gif",
+            "words with it stay"
+        );
     }
 
     #[test]
