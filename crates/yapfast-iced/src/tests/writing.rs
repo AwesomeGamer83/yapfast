@@ -144,7 +144,7 @@ fn a_mention_is_inked_in_the_composer_before_it_goes() {
     });
     assert_eq!(
         app.composer.marks.iter().map(|(range, _)| range.clone()).collect::<Vec<_>>(),
-        [4..10],
+        vec![4..10],
         "only the person who's there is marked"
     );
     interact(&mut app, |ui| {
