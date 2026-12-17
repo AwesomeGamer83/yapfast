@@ -349,9 +349,27 @@ pub fn sidebar_in(
     } else {
         HashMap::new()
     };
+    // A friend's DM is found by any name they go by, as Discord's "Find or
+    // start a conversation" finds them: the nickname it shows, their
+    // display name and their username.
+    let aliases_hold = |room: &ChatRoom| {
+        room.direct
+            && room.person.as_deref().is_some_and(|person| {
+                state
+                    .friends
+                    .iter()
+                    .find(|friend| friend.id == person)
+                    .is_some_and(|friend| {
+                        friend
+                            .aliases
+                            .iter()
+                            .any(|alias| alias.to_lowercase().contains(&query))
+                    })
+            })
+    };
     let mut listed: Vec<&ChatRoom> = state
         .rooms_in(navigation)
-        .filter(|room| room.name.to_lowercase().contains(&query))
+        .filter(|room| room.name.to_lowercase().contains(&query) || aliases_hold(room))
         .collect();
     // A forum's row counts its posts that are unread, and its badge the
     // mentions in them, as Discord's does. Only the row: the server's badge

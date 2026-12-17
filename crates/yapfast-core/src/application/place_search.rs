@@ -368,7 +368,20 @@ impl<'a> Ranking<'a> {
                     .iter()
                     .any(|friend| friend == person);
                 let boost = boost + if friend { 0.2 } else { 0.0 } + 0.1;
-                f64::from(person_score(&name, query)) * boost
+                // A friend is found by any name they go by: the nickname
+                // this account gave them, their display name and their
+                // username, as Discord's switcher finds them.
+                let aliases = self
+                    .state
+                    .friends
+                    .iter()
+                    .find(|known| known.id == person)
+                    .map_or(&[][..], |known| known.aliases.as_slice());
+                let score = aliases
+                    .iter()
+                    .map(|alias| person_score(&alias.to_lowercase(), query))
+                    .fold(person_score(&name, query), u32::max);
+                f64::from(score) * boost
             }
             None if room.direct => f64::from(name_score(&name, query)) * boost,
             None => {

@@ -499,6 +499,38 @@ fn back_and_forward_return_to_browse_channels() {
 }
 
 #[test]
+fn the_quick_switcher_finds_a_friend_by_any_name_they_go_by() {
+    let mut app = connected();
+    app.state.rooms.push(Arc::new(ChatRoom {
+        person: Some("77".into()),
+        ..preview_room("bobby-dm", "Bobby", true, 2)
+    }));
+    app.state.friends.push(crate::chat::Friend {
+        decoration: None,
+        id: "77".into(),
+        name: "Bobby".into(),
+        nickname: Some("Bobby".into()),
+        aliases: vec!["Robert Smith".into(), "rsmith_9".into()],
+        avatar: None,
+        presence: None,
+        activity: None,
+        activities: Default::default(),
+        since: None,
+        style: None,
+    });
+    app.dispatch(Action::ToggleSwitcher);
+    for name in ["bobby", "robert", "rsmith"] {
+        app.dispatch(Action::SearchSwitcher(name.into()));
+        let first = app
+            .state
+            .switcher_places()
+            .first()
+            .map(|place| place.name().to_owned());
+        assert_eq!(first.as_deref(), Some("Bobby"), "found by {name}");
+    }
+}
+
+#[test]
 fn the_quick_switcher_lists_the_mentions_not_listed_yet_before_a_search() {
     let mut app = connected();
     app.state.rooms.extend(

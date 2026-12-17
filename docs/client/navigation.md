@@ -94,8 +94,10 @@ starts directly below its header and reports a scroll position of zero.
 
 The sidebar (`sidebar/`: its rows' model in `rows.rs`, the top, channels,
 voice and DM rows each a file) shows, on the DM
-home, the search field (which keeps the DMs whose names hold its text,
-and empties as the rail goes elsewhere), or with "Search DMs with the
+home, the search field (which keeps the DMs whose names hold its text, a
+friend's DM also by their display name and username where its name is a
+nickname or differs, and empties as the rail goes elsewhere; the quick
+switcher scores a friend's by each of those names too), or with "Search DMs with the
 quick switcher" on (`dm_search_switcher`, off by default) "Find or start a
 conversation", a button drawn as a field that opens the quick switcher, as
 Discord's does,
