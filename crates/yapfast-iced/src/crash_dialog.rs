@@ -1,7 +1,7 @@
 use std::path::Path;
 
 const TITLE: &str = "Yapfast crashed";
-const ISSUE: &str = "https://github.com/yapfast/yapfast/issues/new?template=bug_report.yml";
+const ISSUE: &str = "https://github.com/AwesomeGamer83/yapfast/issues/new";
 
 /// The crash reporter starts without the main application or GPU renderer.
 pub fn show_crash_dialog(report: Option<&Path>) {

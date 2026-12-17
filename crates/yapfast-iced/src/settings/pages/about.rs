@@ -18,7 +18,7 @@ use crate::{
 /// About's links.
 pub(super) const WEBSITE: &str = "https://yapfast.com";
 
-pub(super) const GITHUB: &str = "https://github.com/yapfast/yapfast";
+pub(super) const GITHUB: &str = "https://github.com/AwesomeGamer83/yapfast";
 
 pub(super) const DISCORD: &str = "https://yapfast.com/discord-invite";
 

@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="#windows-10-and-11"><b>Download for Windows</b></a>
+  <a href="https://github.com/AwesomeGamer83/yapfast/releases/latest"><b>Download this fork for Windows</b></a>
   &nbsp;·&nbsp;
   <a href="#linux"><b>Download for Linux</b></a>
   &nbsp;·&nbsp;
@@ -33,6 +33,73 @@
   <img src="assets/images/yapfast.png" alt="Yapfast showing a group DM, with the server list on the left, the conversation in the middle and its members on the right"><br>
   <sub>A test account on a fake Discord server. Nobody in there said any of this, or endorses Yapfast (sadly).</sub>
 </p>
+
+## This fork
+
+**[Download the latest fork release for Windows](https://github.com/AwesomeGamer83/yapfast/releases/latest)**: unzip it and run `yapfast.exe`.
+
+A personal fork of [Yapfast](https://github.com/yapfast/yapfast) 0.5.1, built for daily use on Windows. Performance comes first: no new heavy dependencies, background threads or polling. Everything below is on top of upstream 0.5.1. The in-app update check looks at this fork's releases.
+
+<details open>
+<summary><b>Everything this fork changes</b></summary>
+
+### Built-in plugins (from Gravecord, Vencord and Equicord)
+Each is a switch in Settings → Plugins and costs nothing while off.
+- **MessageLoggerEnhanced**: deleted messages stay in red, edits keep the text they replaced, and a Message Logger window (history button by the Inbox) lists deleted and edited messages and ghost pings, with filters, Clear Visible, Clear All and Delete Selected. It logs channels you don't have open too, and a message's menu has Remove Edit History and Remove from history.
+- **Translate**: translate a message from its menu.
+- **ZipPreview**: list a .zip's files without downloading it.
+- **ClipUpload**: send .mp4 videos as Discord clips.
+- **ClearURLs**: strip tracking from links you send.
+- **OpenInApp**: Spotify, Steam, Epic, Tidal, Apple Music, VRChat and Telegram links open in their apps.
+- **InstantScreenshare**: a Toggle Screen Share keybind.
+- **JumpToTop**, **NoTypingAnimation**, **ColorSighted**, **SearchFix**, **Declutter**, **EquiTweaks**, **ValidReply**, **ValidUser**, **BetterMutualServers**.
+- Your Gravecord settings and plugins are imported on first start.
+
+### Calls and screen sharing
+- Screen sharing with all applications' sound also sends the voice messages and videos you play in Yapfast, but never the call's voices.
+- Calls ride out a VPN or network change: they keep reconnecting for up to 60 s and reconnect fully when your address changed, instead of ending.
+- A call moves off a voice server that stops answering.
+- "Ring <name>" for someone who left your DM or group call.
+- Mute Stream in a live person's right-click menu.
+- "Stream previews in DM calls" switch in Voice & Video (off by default).
+- Change your live stream's resolution, frame rate, sound and quality instantly from its menu; the quality sliders stop on every step.
+- Stop watching a stream from the call controls without leaving.
+- Screen-share start and stop sounds; the screen-share keybind works at once.
+- A DM call's box resizes by its bottom edge, in the call or not, keeps its height while you type, and is laid out like Discord's out-of-call box.
+- The incoming-call card is centred and can be dragged.
+- A DM call's menu offers their profile and a DM.
+- Full screen from a maximized window covers the taskbar.
+- A large stream's buttons take clicks while someone speaks.
+
+### Voice and audio
+- Voice messages: Send Voice Message in the + menu, raw 96 kbps recording, play it back before sending, a full waveform.
+- Raw microphone tunes the encoder like stereo patches do, and input sensitivity gates it too.
+
+### Chat
+- @mentions turn blue in the message box as you type them.
+- Double-click your own message to edit it, someone else's to reply.
+- A GIF sent as a short link shows without the link text.
+- A shown blocked message can be hidden again.
+- Reactions on notices (joins, pins and so on), and sharp reaction emoji at any display scale.
+- MP3s play in their audio card; a reply to files says "Click to see attachment"; only a reply's quote jumps to its message.
+- Someone typing in a DM shows as soon as you open it; the inbox shows authors' avatars.
+- Files save even after their Discord link expired, resume, allow up to 4 GiB and stream to disk.
+
+### DMs, friends and people
+- "Find or start a conversation" and New Message find friends by nickname, display name or username.
+- A full 10-person group DM keeps all its members without a reload, and group DMs always list their members.
+- Blocked people keep the Message button; friends' and blocked accounts' menus offer their profile; a Message button wherever a profile opens.
+- The DM list's person+ opens Create DM, and a click on a DM opens it, not their voice channel.
+- Friend nicknames show everywhere names do.
+
+### App
+- Ctrl+R reloads Yapfast; a Read All button over the servers.
+- Minimizing no longer makes the chat jump, and the scrollbar thumb stays where you grab it.
+- Pitch Black theme; lower CPU use and fewer context switches.
+- Yapfast opens again after a crash; the name styles panel no longer crashes it.
+- A pinned taskbar icon keeps its chosen icon; settings fade in; plugins have their own Settings tab.
+
+</details>
 
 ## Why?
 
