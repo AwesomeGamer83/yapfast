@@ -698,7 +698,10 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     }
     // MessageLoggerEnhanced's, for the texts it kept of the message's edits.
     if !message.earlier.is_empty() {
-        rows.push(row(MenuAct::ForgetEdits, "Remove Edit History", Icon::History));
+        rows.push(MenuRow {
+            danger: true,
+            ..row(MenuAct::ForgetEdits, "Remove Edit History", Icon::History)
+        });
     }
     let link = state.message_link(&message.item);
     if link.is_some() {
