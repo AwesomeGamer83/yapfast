@@ -2017,6 +2017,52 @@ fn a_tile_popped_out_shows_alone_in_its_window_and_returns_to_the_call() {
 
 /// A stream popped out goes with its frames and its own zoom; its
 /// streamer's tile stays in the call with their picture, and the window
+#[test]
+fn a_live_streams_menu_mutes_its_sound_and_keeps_its_volume() {
+    use crate::call::stage::Focus;
+    let (mut app, _folder, room) = in_call();
+    super::change(&mut app, move |state| {
+        let mut ana = state.voice.participants[0].clone();
+        ana.id = "preview-ana".into();
+        ana.person = "ana".into();
+        ana.user = "Ana".into();
+        ana.local = false;
+        ana.streaming = true;
+        ana.video = None;
+        state.voice.participants.push(ana);
+    });
+    let volume = yapfast_core::volume::get(yapfast_core::volume::Kind::Stream, "ana");
+    let _ = crate::call::update(
+        &mut app,
+        Event::TileMenu(
+            room.clone(),
+            "preview-ana".into(),
+            Focus::Stream("preview-ana".into()),
+            Point::new(400.0, 300.0),
+        ),
+    );
+    assert!(shows(&app, "Mute Stream"));
+    let _ = crate::call::popups::person::choose_voice(
+        &mut app,
+        room,
+        "ana".into(),
+        yapfast_core::application::MenuChoice::StreamMute,
+        Some(true),
+    );
+    assert!(yapfast_core::volume::stream_muted("ana"));
+    assert_eq!(
+        yapfast_core::volume::heard(yapfast_core::volume::Kind::Stream, "ana"),
+        0.0
+    );
+    assert!(app.layout.voice.stream_muted_people.contains("ana"), "kept");
+    yapfast_core::volume::mute_stream("ana", false);
+    assert_eq!(
+        yapfast_core::volume::get(yapfast_core::volume::Kind::Stream, "ana"),
+        volume,
+        "its volume waits for it"
+    );
+}
+
 /// closes as the stream ends.
 #[test]
 fn a_stream_popped_out_takes_its_frames_and_zooms_on_its_own() {

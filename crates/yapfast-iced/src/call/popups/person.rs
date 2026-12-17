@@ -111,7 +111,18 @@ pub(in crate::call) fn open_voice_menu(
     let own_screen = tile == Some(crate::call::Focus::OwnScreen);
     let core = &app.client.app;
     // In the core's order, unlike the person menu's.
-    let choices = core.voice_person_choices(&room, &person);
+    let mut choices = core.voice_person_choices(&room, &person);
+    // A live stream's sound mutes on its own, beside their mutes where
+    // there are any, so it goes quiet without its volume dragged down.
+    if live && !local {
+        let at = choices
+            .iter()
+            .rposition(|choice| {
+                matches!(choice, MenuChoice::LocalMute | MenuChoice::SoundboardMute)
+            })
+            .map_or(choices.len(), |at| at + 1);
+        choices.insert(at, MenuChoice::StreamMute);
+    }
     let developer = app.layout.developer_mode;
     let voice = &state.voice;
     let mut group = None;
@@ -124,6 +135,7 @@ pub(in crate::call) fn open_voice_menu(
             let ticked = match choice {
                 MenuChoice::LocalMute => Some(yapfast_core::volume::muted(&person)),
                 MenuChoice::SoundboardMute => Some(yapfast_core::volume::soundboard_muted(&person)),
+                MenuChoice::StreamMute => Some(yapfast_core::volume::stream_muted(&person)),
                 MenuChoice::SelfMute => Some(voice.muted),
                 MenuChoice::SelfDeafen => Some(voice.deafened),
                 MenuChoice::ServerMute => Some(server_muted),
@@ -231,6 +243,17 @@ pub fn choose_voice(
                 people.remove(&user);
             }
             crate::layout::store(&root, "soundboard_muted_people", &*people);
+            None
+        }
+        (MenuChoice::StreamMute, Some(muted)) => {
+            yapfast_core::volume::mute_stream(&user, muted);
+            let people = &mut app.layout.voice.stream_muted_people;
+            if muted {
+                people.insert(user.clone());
+            } else {
+                people.remove(&user);
+            }
+            crate::layout::store(&root, "stream_muted_people", &*people);
             None
         }
         (MenuChoice::SelfMute, Some(muted)) => Some(Action::Voice(Command::Mute(muted))),

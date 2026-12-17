@@ -74,6 +74,8 @@ static VOLUMES: LazyLock<[RwLock<HashMap<String, f32>>; 2]> = LazyLock::new(Defa
 static MUTED: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(RwLock::default);
 /// Those whose soundboard sounds this account doesn't hear.
 static SOUNDBOARD_MUTED: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(RwLock::default);
+/// Those whose streams this account watches without their sound.
+static STREAM_MUTED: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(RwLock::default);
 static CHANGED: LazyLock<watch::Sender<u64>> = LazyLock::new(|| watch::channel(0).0);
 
 /// The microphone's and the speakers' gains in every call, as f32 bits.
@@ -145,10 +147,35 @@ pub fn soundboard_muted(person: &str) -> bool {
     SOUNDBOARD_MUTED.read().unwrap().contains(person)
 }
 
+/// Mutes the sound of `person`'s stream for this account alone, keeping its
+/// volume for when it's unmuted, or unmutes it.
+pub fn mute_stream(person: &str, muted: bool) {
+    let changed = {
+        let mut set = STREAM_MUTED.write().unwrap();
+        if muted {
+            set.insert(person.to_owned())
+        } else {
+            set.remove(person)
+        }
+    };
+    if changed {
+        CHANGED.send_modify(|changes| *changes += 1);
+    }
+}
+
+/// Whether `person`'s stream is muted for this account.
+pub fn stream_muted(person: &str) -> bool {
+    STREAM_MUTED.read().unwrap().contains(person)
+}
+
 /// How loud `person` plays: as chosen, times the speakers' volume, or
 /// silent while muted here.
 pub fn heard(kind: Kind, person: &str) -> f32 {
-    if kind == Kind::Voice && muted(person) {
+    let muted = match kind {
+        Kind::Voice => muted(person),
+        Kind::Stream => stream_muted(person),
+    };
+    if muted {
         0.0
     } else {
         get(kind, person) * speakers()

@@ -80,6 +80,9 @@ pub enum MenuChoice {
     /// Mute the soundboard sounds someone plays, for this account alone,
     /// as a box to tick.
     SoundboardMute,
+    /// Mute the sound of someone's stream for this account alone, as a box
+    /// to tick, keeping its volume.
+    StreamMute,
     /// This account's own mute and deafen in the call it's in here.
     SelfMute,
     SelfDeafen,

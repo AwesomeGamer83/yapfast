@@ -721,6 +721,8 @@ pub struct Voice {
     /// sounds it doesn't hear.
     pub muted_people: BTreeSet<String>,
     pub soundboard_muted_people: BTreeSet<String>,
+    /// Those whose streams play without their sound.
+    pub stream_muted_people: BTreeSet<String>,
     /// Encoding a shared screen on the GPU; on unless turned off.
     pub gpu_encoding: Option<bool>,
     /// Shows the local stream preview at the outgoing resolution.
@@ -786,6 +788,9 @@ impl Voice {
         }
         for person in &self.soundboard_muted_people {
             volume::mute_soundboard(person, true);
+        }
+        for person in &self.stream_muted_people {
+            volume::mute_stream(person, true);
         }
         yapfast_core::stream_worker::set_hardware_encoding(self.gpu_encoding.unwrap_or(true));
         yapfast_core::stream_worker::set_enhanced_preview(self.enhanced_live_preview);
