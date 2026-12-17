@@ -27,6 +27,13 @@ it, laid out as the timeline will show the message, by Discord's rules
 (`composer::draft_preview`); it follows the typing and closes when the
 draft empties. Enter sends the text as typed.
 
+A mention in the draft, typed or picked, shows as the sent message will:
+in the colour of mentions, or a role's own, on a translucent pill of it
+(`composer::refresh_marks`, with the core's `mention::marks`, the scan that
+sends them; the field's `Pill::ink`). The marks are found again only as the
+draft changes, and who may be mentioned is gathered only while it has an `@`
+or `#`.
+
 Typing with no field focused takes the text reported by the keyboard layout
 into the composer. A dead key waits for the next key to produce text.
 

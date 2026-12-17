@@ -64,6 +64,10 @@ pub struct Composer {
     pub suggest: crate::suggest::Suggest,
     /// The composer written in last, the channel's or the thread's.
     pub writing_last: Writing,
+    /// Where the draft mentions someone, and a role's own colour, inked in
+    /// the field as the sent message will show them; found again only as the
+    /// draft changes ([`refresh_marks`]).
+    pub(crate) marks: Vec<(std::ops::Range<usize>, Option<u32>)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -777,7 +781,21 @@ pub(crate) fn close_preview(composer: &mut Composer, which: Writing) -> bool {
     false
 }
 
+/// Finds the draft's mentions again, with the scan that sends them. The
+/// candidates are only gathered while the draft has an `@` or `#`.
+pub(crate) fn refresh_marks(app: &mut App) {
+    let text = app.composer.draft.text();
+    app.composer.marks = if text.contains(['@', '#']) {
+        yapfast_core::mention::marks(&text, &app.client.state().mention_candidates())
+    } else {
+        Vec::new()
+    };
+}
+
 pub(crate) fn update_preview(app: &mut App, which: Writing) {
+    if which == Writing::Draft {
+        refresh_marks(app);
+    }
     if app.composer.preview_for(which).is_some() {
         app.composer.preview = draft_preview(app, which, Vec::new());
     }
@@ -1271,6 +1289,27 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
     .pastes()
     .tabs(commanding)
     .suggesting(crate::suggest::suggesting(ctx, Writing::Draft));
+    let field = if ctx.composer.marks.is_empty() {
+        field
+    } else {
+        let pills = ctx
+            .composer
+            .marks
+            .iter()
+            .map(|(range, colour)| field::Pill {
+                range: range.clone(),
+                bold: false,
+                ink: Some(colour.map_or(theme.mention, crate::style::hex)),
+            })
+            .collect();
+        field.pills(
+            pills,
+            field::PillInks {
+                ground: iced::Color::TRANSPARENT,
+                line: iced::Color::TRANSPARENT,
+            },
+        )
+    };
     // Always in a column after the same kind of widget, so the field
     // keeps its state (the keys) as the pills come and go.
     let pills = crate::commands::command_pills(ctx);

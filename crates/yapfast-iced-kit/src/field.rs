@@ -434,11 +434,14 @@ pub struct Field<'a, M> {
 
 /// A run of the text, by byte offsets, drawn as a pill: a filter's key, in
 /// semibold, or its answer. Runs that meet are one pill, as Discord's
-/// search box joins a key and its answer.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// search box joins a key and its answer. With an ink, the run's text is in
+/// it, on a translucent pill of it rather than the field's [`PillInks`], as a
+/// sent message draws a mention.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pill {
     pub range: Range<usize>,
     pub bold: bool,
+    pub ink: Option<Color>,
 }
 
 /// A pill's ground and outline.
@@ -927,21 +930,24 @@ impl<M: Clone> Field<'_, M> {
         true
     }
 
-    /// The pills' boxes: runs that meet joined, each line of a run its own.
-    fn pill_boxes(&self, inner: &Inner, origin: Point) -> Vec<Rectangle> {
+    /// The pills' boxes, each with its ink: runs that meet joined, each line
+    /// of a run its own.
+    fn pill_boxes(&self, inner: &Inner, origin: Point) -> Vec<(Rectangle, Option<Color>)> {
         if inner.preedit.is_some() {
             return Vec::new();
         }
         let text = whole(&inner.editor);
-        let mut runs: Vec<Range<usize>> = Vec::new();
+        let mut runs: Vec<(Range<usize>, Option<Color>)> = Vec::new();
         for pill in self.pills.iter().filter(|pill| fits(&text, &pill.range)) {
             match runs.last_mut() {
-                Some(last) if last.end == pill.range.start => last.end = pill.range.end,
-                _ => runs.push(pill.range.clone()),
+                Some((last, ink)) if last.end == pill.range.start && *ink == pill.ink => {
+                    last.end = pill.range.end;
+                }
+                _ => runs.push((pill.range.clone(), pill.ink)),
             }
         }
         let mut boxes = Vec::new();
-        for range in runs {
+        for (range, ink) in runs {
             let (start, end) = (position(&text, range.start), position(&text, range.end));
             let from = cosmic_text::Cursor::new(start.line, start.column);
             let to = cosmic_text::Cursor::new(end.line, end.column);
@@ -955,9 +961,12 @@ impl<M: Clone> Field<'_, M> {
                     && width > 0.0
                 {
                     let y = run.line_top + (self.line - PILL_HEIGHT) / 2.0;
-                    boxes.push(Rectangle::new(
-                        Point::new(origin.x + x - PILL_PAD, origin.y + y),
-                        Size::new(width + 2.0 * PILL_PAD, PILL_HEIGHT),
+                    boxes.push((
+                        Rectangle::new(
+                            Point::new(origin.x + x - PILL_PAD, origin.y + y),
+                            Size::new(width + 2.0 * PILL_PAD, PILL_HEIGHT),
+                        ),
+                        ink,
                     ));
                 }
             }
@@ -1011,26 +1020,30 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
             (width - self.pad.x()).max(1.0)
         };
         self.shape_editor(&mut inner.editor, Size::new(room, most));
-        // Keys in semibold, or back to regular once there are none; not
-        // while an input method composes, which moves the text.
-        let bold: Vec<Range<usize>> = if inner.preedit.is_none() {
+        // Keys in semibold and inked runs in their ink, or back to plain
+        // once there are none; not while an input method composes, which
+        // moves the text.
+        let styled: Vec<(Range<usize>, Style)> = if inner.preedit.is_none() {
             let text = whole(&inner.editor);
             self.pills
                 .iter()
-                .filter(|pill| pill.bold && fits(&text, &pill.range))
-                .map(|pill| pill.range.clone())
+                .filter(|pill| (pill.bold || pill.ink.is_some()) && fits(&text, &pill.range))
+                .map(|pill| (pill.range.clone(), (pill.bold, pill.ink)))
                 .collect()
         } else {
             Vec::new()
         };
-        if !bold.is_empty() || inner.styled {
-            inner.styled = !bold.is_empty();
-            inner
-                .editor
-                .highlight(self.font, &mut Bold::new(&bold), |_| highlighter::Format {
-                    color: None,
-                    font: Some(SEMIBOLD),
-                });
+        if !styled.is_empty() || inner.styled {
+            inner.styled = !styled.is_empty();
+            let font = self.font;
+            inner.editor.highlight(
+                font,
+                &mut Styled::new(&styled),
+                |&(bold, ink)| highlighter::Format {
+                    color: ink,
+                    font: bold.then_some(SEMIBOLD),
+                },
+            );
         }
         let content = inner.editor.min_bounds().height.clamp(self.line, most);
         inner.scroll = (!self.single && content + 0.5 >= most)
@@ -1630,19 +1643,23 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
         let origin = self.origin(&inner, text_bounds);
         let translation = origin - Point::ORIGIN;
         if let Some(inks) = self.pill_inks {
-            for pill in self.pill_boxes(&inner, origin) {
+            for (pill, ink) in self.pill_boxes(&inner, origin) {
                 if let Some(pill) = bounds.intersection(&pill) {
+                    let (ground, line) = match ink {
+                        Some(ink) => (Color { a: 0.16, ..ink }, Color::TRANSPARENT),
+                        None => (inks.ground, inks.line),
+                    };
                     renderer.fill_quad(
                         renderer::Quad {
                             bounds: pill,
                             border: Border {
-                                color: inks.line,
-                                width: 1.0,
+                                color: line,
+                                width: if ink.is_some() { 0.0 } else { 1.0 },
                                 radius: PILL_RADIUS.into(),
                             },
                             ..Default::default()
                         },
-                        inks.ground,
+                        ground,
                     );
                 }
             }
@@ -1769,19 +1786,23 @@ fn fits(text: &str, range: &Range<usize>) -> bool {
         && text.is_char_boundary(range.end)
 }
 
-/// Marks the pills' keys for the editor's semibold, from the first line on:
-/// runs by byte offsets in the whole text, cut to each line.
-struct Bold {
-    runs: Vec<Range<usize>>,
+/// A styled run's semibold, and its ink.
+type Style = (bool, Option<Color>);
+
+/// Marks the pills' keys for the editor's semibold and inked runs for their
+/// ink, from the first line on: runs by byte offsets in the whole text, cut to
+/// each line.
+struct Styled {
+    runs: Vec<(Range<usize>, Style)>,
     line: usize,
     /// Where the next line starts in the whole text.
     start: usize,
 }
 
-impl Highlighter for Bold {
-    type Settings = Vec<Range<usize>>;
-    type Highlight = ();
-    type Iterator<'a> = std::vec::IntoIter<(Range<usize>, ())>;
+impl Highlighter for Styled {
+    type Settings = Vec<(Range<usize>, Style)>;
+    type Highlight = Style;
+    type Iterator<'a> = std::vec::IntoIter<(Range<usize>, Style)>;
 
     fn new(runs: &Self::Settings) -> Self {
         Self {
@@ -1806,8 +1827,8 @@ impl Highlighter for Bold {
         self.start = end + 1;
         self.runs
             .iter()
-            .filter(|run| run.start < end && run.end > start)
-            .map(|run| (run.start.max(start) - start..run.end.min(end) - start, ()))
+            .filter(|(run, _)| run.start < end && run.end > start)
+            .map(|(run, style)| (run.start.max(start) - start..run.end.min(end) - start, *style))
             .collect::<Vec<_>>()
             .into_iter()
     }
@@ -2007,6 +2028,7 @@ mod pointer_tests {
                 .map(|range| Pill {
                     range: range.clone(),
                     bold: range.start == 3,
+                    ink: None,
                 })
                 .collect();
             let field = Field::new(

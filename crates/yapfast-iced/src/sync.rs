@@ -337,6 +337,7 @@ impl App {
             crate::composer::close_preview(&mut self.composer, crate::composer::Writing::Draft);
             self.composer.draft.reset(state.draft());
             self.composer.draft_known = state.draft().to_owned();
+            crate::composer::refresh_marks(self);
             self.timeline.selection = None;
             self.timeline.selecting = false;
             self.win.menu = None;

@@ -136,6 +136,25 @@ fn up_in_an_empty_composer_edits_ones_last_message_in_its_row() {
 }
 
 #[test]
+fn a_mention_is_inked_in_the_composer_before_it_goes() {
+    let (mut app, _folder) = preview();
+    interact(&mut app, |ui| {
+        ui.click(Id::new(COMPOSER)).expect("the composer");
+        ui.typewrite("hey @Riley and @nobody");
+    });
+    assert_eq!(
+        app.composer.marks.iter().map(|(range, _)| range.clone()).collect::<Vec<_>>(),
+        [4..10],
+        "only the person who's there is marked"
+    );
+    interact(&mut app, |ui| {
+        ui.click(Id::new(COMPOSER)).expect("the composer");
+        ui.tap_key(keyboard::Key::Named(key::Named::Enter));
+    });
+    assert!(app.composer.marks.is_empty(), "the sent draft's marks go with it");
+}
+
+#[test]
 fn a_colon_word_suggests_emoji_and_enter_takes_the_first() {
     let (mut app, _folder) = preview();
     interact(&mut app, |ui| {

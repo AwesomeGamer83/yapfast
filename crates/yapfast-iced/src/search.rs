@@ -462,6 +462,7 @@ fn pills_of(text: &str, state: &AppState) -> (Vec<field::Pill>, Vec<std::ops::Ra
         pills.push(field::Pill {
             range,
             bold: matches!(token.kind, search::Kind::Key(_)),
+            ink: None,
         });
     }
     (pills, atoms)
