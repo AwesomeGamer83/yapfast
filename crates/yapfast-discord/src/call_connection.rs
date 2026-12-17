@@ -90,6 +90,37 @@ pub(crate) const RETRIES: u32 = 3;
 pub(crate) const STEADY: Duration = Duration::from_secs(60);
 /// How much longer each recovery attempt after the first waits.
 pub(crate) const RECOVERY_WAIT: Duration = Duration::from_secs(1);
+/// How long a call rides out the network being gone, as while a VPN
+/// connects or the computer changes networks: transport failures keep being
+/// tried past [`RETRIES`] until then.
+pub(crate) const OUTAGE: Duration = Duration::from_secs(60);
+/// The longest wait between tries while riding one out.
+const OUTAGE_WAIT: Duration = Duration::from_secs(5);
+
+/// The wait before recovery try `attempts`: a second longer each time, and
+/// never longer than [`OUTAGE_WAIT`].
+fn recovery_wait(attempts: u32) -> Duration {
+    (RECOVERY_WAIT * attempts.saturating_sub(1)).min(OUTAGE_WAIT)
+}
+
+/// Whether the computer now reaches the voice server from another address
+/// than `udp` was set up from, as when a VPN came up or went down: the
+/// server keeps sending to the old one, so resuming would leave the call
+/// silent. Asks the system's routes only; nothing is sent.
+fn route_changed(udp: &tokio::net::UdpSocket) -> bool {
+    let (Ok(server), Ok(was)) = (udp.peer_addr(), udp.local_addr()) else {
+        return false;
+    };
+    let any = if server.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
+    let now = std::net::UdpSocket::bind(any)
+        .and_then(|probe| probe.connect(server).and_then(|()| probe.local_addr()));
+    match now {
+        Ok(now) => !was.ip().is_unspecified() && now.ip() != was.ip(),
+        // No route at all: the network is still gone, and the next try
+        // finds out more.
+        Err(_) => true,
+    }
+}
 /// How often the call's audio is summed up in the log, at debug level.
 const DIAGNOSE_EVERY: Duration = Duration::from_secs(5);
 /// Ticks' lateness is counted in steps of this many microseconds, up to
@@ -198,6 +229,9 @@ async fn run(
         }
     };
     let mut attempts = 0;
+    // Since when the call has been failing to reach its server for want of
+    // a network, while it rides that out.
+    let mut outage: Option<std::time::Instant> = None;
     let mut interrupted = None;
     'call: loop {
         let up = std::time::Instant::now();
@@ -260,8 +294,18 @@ async fn run(
             Ended::Dropped(error) => {
                 if up.elapsed() >= STEADY {
                     attempts = 0;
+                    outage = None;
                 }
-                if closed(&error) == Some(4006) || stops_recovery(&error) || attempts >= RETRIES {
+                let transport = retryable_open(&error);
+                if transport {
+                    outage.get_or_insert_with(std::time::Instant::now);
+                }
+                let riding_out =
+                    |outage: Option<std::time::Instant>| outage.is_some_and(|since| since.elapsed() < OUTAGE);
+                if closed(&error) == Some(4006)
+                    || stops_recovery(&error)
+                    || (attempts >= RETRIES && !(transport && riding_out(outage)))
+                {
                     listener.disconnected(&format!("{error:#}"));
                     return;
                 }
@@ -273,29 +317,38 @@ async fn run(
                 let video = connection.video;
                 let recover = async {
                     // The first try goes at once. Later tries give the server time.
-                    tokio::time::sleep(RECOVERY_WAIT * (attempts - 1)).await;
-                    let resume = match connection.resume(&identity).await {
-                        Ok(()) => return Ok(None),
-                        Err(resume) => resume,
-                    };
-                    if stops_recovery(&resume) {
-                        return Err(resume);
+                    tokio::time::sleep(recovery_wait(attempts)).await;
+                    // From another address, the server would go on sending
+                    // to the old one: the call connects anew, with a socket
+                    // the server learns the new address of.
+                    let moved = route_changed(&connection.udp);
+                    if moved {
+                        tracing::info!("the network changed under the call; connecting again");
+                    } else {
+                        let resume = match connection.resume(&identity).await {
+                            Ok(()) => return Ok(None),
+                            Err(resume) => resume,
+                        };
+                        if stops_recovery(&resume) {
+                            return Err(resume);
+                        }
+                        tracing::info!(
+                            error = format!("{resume:#}"),
+                            "couldn't resume the call; connecting again"
+                        );
                     }
-                    tracing::info!(
-                        error = format!("{resume:#}"),
-                        "couldn't resume the call; connecting again"
-                    );
                     loop {
                         let again = match Connection::open(&identity, codecs(), &[], true).await {
                             Ok(again) => return Ok(Some(again)),
                             Err(again) => again,
                         };
-                        if attempts >= RETRIES || !retryable_open(&again) {
+                        let ride = retryable_open(&again) && riding_out(outage);
+                        if !retryable_open(&again) || (attempts >= RETRIES && !ride) {
                             return Err(again);
                         }
                         tracing::info!(code = ?closed(&again), "retrying the call's voice connection");
                         attempts += 1;
-                        tokio::time::sleep(RECOVERY_WAIT * (attempts - 1)).await;
+                        tokio::time::sleep(recovery_wait(attempts)).await;
                     }
                 };
                 let recovered = tokio::select! {
@@ -307,10 +360,11 @@ async fn run(
                     result = noticing(recover, || listener.unanswered()) => result,
                 };
                 match recovered {
-                    Ok(None) => {}
+                    Ok(None) => outage = None,
                     Ok(Some(again)) => {
                         connection = again;
                         media.reset();
+                        outage = None;
                     }
                     Err(again) if closed(&again) == Some(4014) => {
                         interrupted = Some(Ended::Dropped(again));
@@ -1458,6 +1512,27 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn recovery_waits_longer_each_try_up_to_five_seconds() {
+        let waits: Vec<u64> = (1..=8).map(|try_| recovery_wait(try_).as_secs()).collect();
+        assert_eq!(waits, [0, 1, 2, 3, 4, 5, 5, 5]);
+    }
+
+    #[tokio::test]
+    async fn a_call_knows_whether_its_route_changed() {
+        let server = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let udp = tokio::net::UdpSocket::bind("0.0.0.0:0").await.unwrap();
+        udp.connect(server.local_addr().unwrap()).await.unwrap();
+        assert!(!route_changed(&udp), "the same way to the server");
+        // A socket bound to one address reaches it from another than the
+        // route would now pick, as after a VPN came up.
+        let elsewhere = tokio::net::UdpSocket::bind("127.0.0.2:0").await;
+        if let Ok(elsewhere) = elsewhere {
+            elsewhere.connect(server.local_addr().unwrap()).await.unwrap();
+            assert!(route_changed(&elsewhere), "set up from another address");
+        }
+    }
 
     #[test]
     fn a_tick_takes_only_a_whole_frame_of_the_microphone() {

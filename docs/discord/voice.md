@@ -333,7 +333,15 @@ pause was long, and the start of speech was held back by up to half the pause
 voice gateway drops, the connection resumes with op 7, and connects again
 from scratch if resuming fails. Temporary transport failures and voice server
 crashes can use the rest of the call's three-attempt recovery limit, with
-increasing delays. Rate limits and terminal close codes end recovery on
+increasing delays. A transport failure (the network gone, as while a VPN
+connects or the computer changes networks) is ridden out past that limit
+for up to 60 s from the first, waiting a second longer each try up to 5 s
+(`call_connection::OUTAGE`). Before resuming, the call asks the system's
+routes which address now reaches the voice server (`route_changed`, which
+sends nothing): another than its UDP socket was set up from, as after a VPN
+came up or went down, connects anew instead, so the server learns the new
+address; a resume would keep sending to the old one and leave the call
+silent. Go Live's own connections keep the three tries. Rate limits and terminal close codes end recovery on
 that server assignment. Leaving or moving the call interrupts recovery.
 A connection that stays up for a minute resets the retry limit.
 
