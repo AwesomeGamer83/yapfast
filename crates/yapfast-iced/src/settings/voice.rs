@@ -705,6 +705,14 @@ impl<'a> Page<'a> {
                 )
                 .view(look),
             )
+            .push(
+                self.switch(
+                    Key::StreamPreviews,
+                    voice.stream_previews,
+                    Some(pref_message(Pref::StreamPreviews(!voice.stream_previews))),
+                )
+                .view(look),
+            )
             .view(look)
     }
 

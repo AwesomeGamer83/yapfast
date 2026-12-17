@@ -961,8 +961,22 @@ fn stage_tile(
                 .video
                 .as_ref()
                 .and_then(|_| frame(app, &person.id, corners));
+            // With Stream previews on, a stream not watched in a DM call
+            // shows the picture Discord keeps of it.
+            let previewed = (streams_here && !watched && app.layout.voice.stream_previews)
+                .then(|| app.client.state().stream_previews.get(&person.person))
+                .flatten()
+                .and_then(|url| {
+                    app.ctx()
+                        .picture(url, size.width as u32, size.height as u32, true)
+                });
             let (content, ground) = if let Some(filmed) = filmed {
                 (filmed, Color::BLACK)
+            } else if let Some(preview) = previewed {
+                (
+                    crate::widgets::Pic::new(preview, size).radius(8.0).into(),
+                    Color::BLACK,
+                )
             } else if let Some(watching) = watching {
                 viewers = watch_viewers(watching);
                 stop = Some(person.id.clone());

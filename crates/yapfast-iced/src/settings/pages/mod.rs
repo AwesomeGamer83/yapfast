@@ -107,6 +107,7 @@ pub enum Pref {
     GpuRendering(bool),
     GpuEncoding(bool),
     EnhancedLivePreview(bool),
+    StreamPreviews(bool),
     CloseToTray(bool),
     MultipleWindows(bool),
     LogLevel(yapfast_core::logging::LogLevel),
@@ -504,6 +505,10 @@ impl Settings {
                 cx.layout.voice.enhanced_live_preview = on;
                 yapfast_core::stream_worker::set_enhanced_preview(on);
                 cx.keep("enhanced_live_preview", on);
+            }
+            Pref::StreamPreviews(on) => {
+                cx.layout.voice.stream_previews = on;
+                cx.keep("stream_previews", on);
             }
             Pref::CloseToTray(on) => {
                 prefs.close_to_tray = Some(on);

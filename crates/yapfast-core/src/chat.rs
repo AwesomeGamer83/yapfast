@@ -3531,6 +3531,12 @@ pub enum DiscordCommand {
         room: String,
         user: String,
     },
+    /// Ask Discord for the picture it keeps of `user`'s stream in the DM
+    /// call `room`; [`Event::StreamPreview`] follows.
+    StreamPreview {
+        room: String,
+        user: String,
+    },
     /// Send a Discord user a friend request or accept theirs, or with
     /// `add` false, ignore theirs or cancel this account's.
     Friend {
@@ -5816,6 +5822,11 @@ pub enum Event {
     RoomError {
         room: String,
         message: String,
+    },
+    /// The address of the picture Discord keeps of `user`'s stream.
+    StreamPreview {
+        user: String,
+        url: String,
     },
     /// A page of history [`Command::Earlier`], [`Command::Later`] or
     /// [`Command::Around`] asked for, or a Discord channel's newest, is in

@@ -14,7 +14,12 @@ streams by key (`guild:{server}:{channel}:{user}`) and
 states carry `self_stream`, which shows as a LIVE badge beside the person.
 Sharing starts from the call's controls or from the voice panel's Share
 button, which works wherever the window is; the panel says when the stream
-is live and stops it. A click on someone's tile watches their stream, which
+is live and stops it. With "Stream previews in DM calls" on in Voice & Video (off by default), a
+stream not watched in a DM or group DM call shows on its tile the picture
+Discord keeps of it, `GET /streams/call:{channel}:{user}/preview`'s `url`
+(`call::ask_previews`): asked as the stream starts and again once it's five
+minutes old, when the window next updates, with no timer of its own; off,
+nothing is asked. A click on someone's tile watches their stream, which
 then shows large in it; someone who films as well has a second tile for the
 stream. A call watches any number of streams at once (`voice::State::watching`),
 each with its own connection, worker and sound, by the rule of Discord's

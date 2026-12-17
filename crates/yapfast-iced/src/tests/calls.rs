@@ -992,6 +992,39 @@ fn the_signal_opens_the_connections_details_with_their_tabs() {
 /// Connection details show the voice host. A Discord DM's region picker
 /// opens from the call options.
 #[test]
+fn stream_previews_are_asked_for_only_when_turned_on() {
+    let (mut app, _folder, _) = in_call();
+    let dm = "discord:@me:42";
+    super::change(&mut app, move |state| {
+        state.voice.room = Some(dm.into());
+        let mut ana = state.voice.participants[0].clone();
+        ana.id = "ana-call".into();
+        ana.person = "77".into();
+        ana.user = "Ana".into();
+        ana.local = false;
+        ana.streaming = true;
+        state.voice.participants.retain(|person| person.local);
+        state.voice.participants.push(ana);
+        state.voice.watching.clear();
+    });
+    let _ = app.sync();
+    assert!(app.call.previews_asked.is_empty(), "off by default");
+    app.layout.voice.stream_previews = true;
+    let _ = app.sync();
+    let asked = *app.call.previews_asked.get("77").expect("asked as it's on");
+    let _ = app.sync();
+    assert_eq!(app.call.previews_asked["77"], asked, "not again so soon");
+    // Her stream ends: nothing is kept for it.
+    super::change(&mut app, |state| {
+        for person in &mut state.voice.participants {
+            person.streaming = false;
+        }
+    });
+    let _ = app.sync();
+    assert!(app.call.previews_asked.is_empty());
+}
+
+#[test]
 fn someone_who_leaves_a_dm_call_can_be_rung_again() {
     let (mut app, _folder, _) = in_call();
     let dm = "discord:@me:42";

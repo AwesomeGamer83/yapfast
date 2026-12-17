@@ -727,6 +727,9 @@ pub struct Voice {
     pub gpu_encoding: Option<bool>,
     /// Shows the local stream preview at the outgoing resolution.
     pub enhanced_live_preview: bool,
+    /// Shows the picture Discord keeps of a stream not watched in a DM or
+    /// group DM call on its tile; off unless turned on.
+    pub stream_previews: bool,
     /// Yapfast's sounds: their instrument, how loud as a slider's
     /// percentage, and each one's own volume while adjusted.
     pub sound_set: yapfast_core::sounds::SoundSet,

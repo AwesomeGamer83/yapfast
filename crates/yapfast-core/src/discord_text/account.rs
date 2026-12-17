@@ -647,6 +647,21 @@ pub(super) fn command(
         }
         return None;
     }
+    if let Command::Discord(DiscordCommand::StreamPreview { room, user }) = command {
+        if let (Ok(discord), Some((_, channel))) = (discord, discord::parse_room(&room)) {
+            let (discord, events, channel) = (discord.clone(), events.clone(), channel.to_owned());
+            tokio::spawn(async move {
+                match discord.call_stream_preview(&channel, &user).await {
+                    Ok(Some(url)) => {
+                        let _ = events.send(Event::StreamPreview { user, url });
+                    }
+                    Ok(None) => {}
+                    Err(error) => tracing::debug!(%error, "no stream preview"),
+                }
+            });
+        }
+        return None;
+    }
     if let Command::Discord(DiscordCommand::RingAgain { room, user }) = command {
         if let (Ok(discord), Some((_, channel))) = (discord, discord::parse_room(&room)) {
             let (discord, events, channel) = (discord.clone(), events.clone(), channel.to_owned());

@@ -84,6 +84,9 @@ pub struct Call {
     /// Who left that call since this account joined it: the call offers to
     /// ring them again.
     pub gone: Vec<(String, String)>,
+    /// When the picture of each stream in the DM call was last asked of
+    /// Discord, by its streamer's user id, while Stream previews is on.
+    pub previews_asked: std::collections::HashMap<String, std::time::Instant>,
     /// The share menu's choices, once its sources are listed; while
     /// they're being listed, which listing the menu waits for, by its
     /// count (`listings`), so one answering after a cancel opens nothing.
@@ -656,6 +659,7 @@ pub fn call_sync(app: &mut App) -> Task<Message> {
         play(app, sound);
     }
     track_left(app);
+    ask_previews(app);
     let voice = &app.client.state().voice;
     let watching: Vec<String> = voice
         .watching
@@ -909,6 +913,56 @@ fn track_left(app: &mut App) {
         .map_or(&[][..], |known| known.ringing.as_slice());
     if !ringing.is_empty() {
         app.call.gone.retain(|left| !ringing.iter().any(|rung| rung.id == left.0));
+    }
+}
+
+/// How long a stream's picture stands before it's asked for again, as the
+/// window next has something to do: Discord's own is sent every few
+/// minutes. No timer runs for it.
+const PREVIEW_STANDS: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// With Stream previews on, asks Discord for the picture of each stream
+/// not watched in the DM call this account is in: when it starts, and once
+/// it's [`PREVIEW_STANDS`] old.
+fn ask_previews(app: &mut App) {
+    let room = app
+        .call
+        .here
+        .as_ref()
+        .map(|(room, _)| room.clone())
+        .filter(|_| app.layout.voice.stream_previews);
+    let Some(room) = room else {
+        app.call.previews_asked.clear();
+        return;
+    };
+    let voice = &app.client.state().voice;
+    let streams: Vec<String> = voice
+        .participants
+        .iter()
+        .filter(|person| {
+            person.streaming
+                && !person.local
+                && !voice.watching.iter().any(|watched| watched.user == person.id)
+        })
+        .map(|person| person.person.clone())
+        .collect();
+    app.call
+        .previews_asked
+        .retain(|user, _| streams.contains(user));
+    let now = std::time::Instant::now();
+    for user in streams {
+        let due = app
+            .call
+            .previews_asked
+            .get(&user)
+            .is_none_or(|asked| now.duration_since(*asked) >= PREVIEW_STANDS);
+        if due {
+            app.call.previews_asked.insert(user.clone(), now);
+            app.client.dispatch(Action::LoadStreamPreview {
+                room: room.clone(),
+                user,
+            });
+        }
     }
 }
 

@@ -4640,6 +4640,13 @@ impl Discord {
         self.api.stream_preview(stream_key, thumbnail).await
     }
 
+    /// The picture Discord keeps of `user`'s live stream in the DM call
+    /// `channel`, by its address.
+    pub async fn call_stream_preview(&self, channel: &str, user: &str) -> Result<Option<String>> {
+        let key = crate::stream::key(crate::ready::PRIVATE, channel, user);
+        self.api.stream_preview_url(&key).await
+    }
+
     /// Downloads a file from Discord's CDN, or a picture kept on disk.
     pub async fn download(&self, url: &str, limit: usize) -> Result<Vec<u8>> {
         self.fetch(url, limit, true).await

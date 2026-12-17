@@ -2749,6 +2749,15 @@ impl Api {
             .await
     }
 
+    /// The address of the picture Discord keeps of someone's live stream,
+    /// which its streamer's client sends every few minutes; none before the
+    /// first.
+    pub async fn stream_preview_url(&self, stream_key: &str) -> Result<Option<String>> {
+        let path = format!("/streams/{stream_key}/preview");
+        let answer = self.json(self.request(Method::GET, &path)).await?;
+        Ok(answer["url"].as_str().map(str::to_owned))
+    }
+
     /// Shows `thumbnail`, a JPEG as a data URI, as the preview of this
     /// account's live stream, as Discord's client does every few minutes.
     pub async fn stream_preview(&self, stream_key: &str, thumbnail: &str) -> Result<()> {

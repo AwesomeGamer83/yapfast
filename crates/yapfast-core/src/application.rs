@@ -691,6 +691,9 @@ pub struct AppState {
     /// it stays so.
     pub discord_stopped: Option<DiscordStopped>,
     pub call_regions: Option<Result<Vec<chat::VoiceRegion>, String>>,
+    /// The pictures Discord keeps of streams in the DM call, by their
+    /// streamer's user id, while the window asks for them.
+    pub stream_previews: HashMap<String, String>,
     /// The linked Discord account's user id.
     pub discord_user: Option<String>,
     /// Its status as its settings keep it: `online`, `idle`, `dnd` or
@@ -2338,6 +2341,12 @@ pub enum Action {
     /// Ring someone, by Discord user id, in the DM call this account is in,
     /// as for someone who left it.
     RingAgain {
+        room: String,
+        user: String,
+    },
+    /// Ask for the picture Discord keeps of `user`'s stream in the DM call
+    /// this account is in, `room`.
+    LoadStreamPreview {
         room: String,
         user: String,
     },
@@ -4493,6 +4502,16 @@ impl Application {
             Action::DeclineCall(room) => vec![Effect::Backend(Command::Discord(
                 DiscordCommand::DeclineCall { room },
             ))],
+            Action::LoadStreamPreview { room, user } => {
+                let here = self.state.voice.active() && self.state.voice.room.as_deref() == Some(&room);
+                if !here || self.state.preview {
+                    return vec![];
+                }
+                vec![Effect::Backend(Command::Discord(DiscordCommand::StreamPreview {
+                    room,
+                    user,
+                }))]
+            }
             Action::RingAgain { room, user } => {
                 let here = self.state.voice.active() && self.state.voice.room.as_deref() == Some(&room);
                 if !here || self.state.preview {
@@ -5491,6 +5510,11 @@ impl Application {
                     effects.extend(self.read_latest());
                     return effects;
                 }
+            }
+            Event::StreamPreview { user, url } => {
+                let picture = url.clone();
+                self.state.stream_previews.insert(user, url);
+                return self.load_pictures(vec![picture]);
             }
             Event::RoomError { room, message } => {
                 if self.state.selected.as_ref() == Some(&room)

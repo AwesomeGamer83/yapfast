@@ -237,6 +237,10 @@ catalog! {
         "Shows your own stream's preview at its resolution and frame rate.",
         "Uses more resources and applies to the next stream.",
         "go live screen share";
+    StreamPreviews in Video: "Stream previews in DM calls",
+        "Shows a picture of each stream you aren't watching on its tile, in DM and group calls.",
+        "Asked of Discord when the stream starts, then at most every 5 minutes.",
+        "go live screen share thumbnail group call";
     RawMicrophone in VoiceAdvanced: "Raw microphone",
         "Sends your microphone as it comes, for a mic you already process yourself.",
         if cfg!(windows) {
@@ -812,6 +816,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::RoomEcho if voice.reduce_room_echo => call(Voice::Dereverb(false)),
         Key::GpuEncoding => back_on(voice.gpu_encoding, Pref::GpuEncoding),
         Key::LivePreview => back_off(voice.enhanced_live_preview, Pref::EnhancedLivePreview),
+        Key::StreamPreviews => back_off(voice.stream_previews, Pref::StreamPreviews),
         Key::RawMicrophone if modules.raw => call(Voice::RawMicrophone(false)),
         Key::StereoMicrophone if modules.stereo => call(Voice::StereoMicrophone(false)),
         Key::Bitrate if modules.bitrate_kbps != DEFAULT_KBPS => {
