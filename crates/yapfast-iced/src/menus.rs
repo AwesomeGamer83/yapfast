@@ -245,6 +245,9 @@ pub enum MenuAct {
     /// Pin, or unpin.
     Pin,
     MarkUnread,
+    /// MessageLoggerEnhanced's Remove Edit History: the texts the edits
+    /// replaced go from the chat.
+    ForgetEdits,
     CopyLink,
     CopyId,
     Delete,
@@ -692,6 +695,10 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
             row(MenuAct::MarkUnread, "Mark Unread", Icon::MessageCircle)
                 .shortcut(Shortcut::Char('u')),
         );
+    }
+    // MessageLoggerEnhanced's, for the texts it kept of the message's edits.
+    if !message.earlier.is_empty() {
+        rows.push(row(MenuAct::ForgetEdits, "Remove Edit History", Icon::History));
     }
     let link = state.message_link(&message.item);
     if link.is_some() {
@@ -1226,6 +1233,10 @@ pub fn act(
         }
         MenuAct::MarkUnread => {
             app.client.dispatch(Action::MarkUnread(item));
+            Task::batch([app.sync(), focus])
+        }
+        MenuAct::ForgetEdits => {
+            app.client.dispatch(Action::ForgetEdits(item));
             Task::batch([app.sync(), focus])
         }
         MenuAct::CopyLink | MenuAct::CopyId => {

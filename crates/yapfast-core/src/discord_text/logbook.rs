@@ -17,6 +17,10 @@ pub(super) const MOST_ENTRIES: usize = 10_000;
 /// Messages that mentioned this account lately, kept to tell a ghost ping
 /// in a channel that isn't loaded.
 const PINGS: usize = 256;
+/// The newest messages of channels that aren't loaded, kept while the
+/// logger is on so a message deleted or edited there, as MessageLoggerEnhanced
+/// logs it in any channel Discord's client has seen, has what it said.
+const SEEN: usize = 500;
 
 #[derive(Default)]
 pub struct Logbook {
@@ -24,6 +28,11 @@ pub struct Logbook {
     loaded: bool,
     next: u64,
     pings: VecDeque<Message>,
+    /// The newest messages of channels that aren't loaded ([`SEEN`]).
+    seen: VecDeque<Message>,
+    /// Keeps them whatever the switch says, as a test has it.
+    #[cfg(test)]
+    pub(super) keep_always: bool,
     /// The window asked for it, so changes go to it.
     shown: bool,
 }
@@ -57,14 +66,50 @@ impl Logbook {
     }
 
     /// Notes a message that mentioned this account, so its deletion is
-    /// known as a ghost ping wherever it was.
-    pub(super) fn created(&mut self, message: &Message, me: &str) {
+    /// known as a ghost ping wherever it was; and, while the logger is on,
+    /// one in a channel that isn't `loaded`, so its deletion or an edit can
+    /// be logged.
+    pub(super) fn created(&mut self, message: &Message, me: &str, loaded: bool) {
         if message.author_id != me && message.mentions.iter().any(|user| user == me) {
             if self.pings.len() == PINGS {
                 self.pings.pop_front();
             }
             self.pings.push_back(message.clone());
+        } else if !loaded && self.keeps() {
+            if self.seen.len() == SEEN {
+                self.seen.pop_front();
+            }
+            self.seen.push_back(message.clone());
         }
+    }
+
+    /// A message kept from a channel that isn't loaded, as it was before
+    /// `updated` changed it; the kept copy becomes `updated`, so the next
+    /// edit is told against it.
+    pub(super) fn seen_before(&mut self, updated: &Message) -> Option<Message> {
+        let kept = self
+            .seen
+            .iter_mut()
+            .chain(&mut self.pings)
+            .find(|kept| kept.id == updated.id && kept.channel_id == updated.channel_id)?;
+        Some(std::mem::replace(kept, updated.clone()))
+    }
+
+    fn keeps(&self) -> bool {
+        #[cfg(test)]
+        if self.keep_always {
+            return true;
+        }
+        yapfast_discord::message_log::KEEP.load(Relaxed)
+    }
+
+    /// A message kept from a channel that isn't loaded, which was deleted.
+    pub(super) fn take_seen(&mut self, channel: &str, id: &str) -> Option<Message> {
+        let at = self
+            .seen
+            .iter()
+            .position(|seen| seen.id == id && seen.channel_id == channel)?;
+        self.seen.remove(at)
     }
 
     /// The message that mentioned this account, if it's this one.
@@ -89,7 +134,12 @@ impl Logbook {
     ) {
         let ping = self.take_ping(channel, id);
         let ghost = ping.is_some();
-        let Some(message) = found.or(ping.as_ref()) else {
+        let seen = if found.is_none() && ping.is_none() {
+            self.take_seen(channel, id)
+        } else {
+            None
+        };
+        let Some(message) = found.or(ping.as_ref()).or(seen.as_ref()) else {
             return;
         };
         let Some(mut entry) = entry(LogKind::Deleted, message, discord) else {
@@ -360,15 +410,15 @@ mod tests {
     #[test]
     fn a_deleted_mention_is_a_ghost_ping() {
         let mut log = Logbook::default();
-        log.created(&message("5", &["1"]), "1");
-        log.created(&message("6", &["3"]), "1");
+        log.created(&message("5", &["1"]), "1", false);
+        log.created(&message("6", &["3"]), "1", false);
         assert!(log.take_ping("11", "6").is_none(), "not this account");
         assert!(log.take_ping("12", "5").is_none(), "another channel's");
         assert_eq!(log.take_ping("11", "5").map(|ping| ping.id), Some("5".into()));
         assert!(log.take_ping("11", "5").is_none(), "once");
         let mut own = message("7", &["1"]);
         own.author_id = "1".into();
-        log.created(&own, "1");
+        log.created(&own, "1", false);
         assert!(log.take_ping("11", "7").is_none(), "one's own");
     }
 

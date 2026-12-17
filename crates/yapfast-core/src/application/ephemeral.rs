@@ -27,4 +27,24 @@ impl Application {
             DiscordCommand::DismissEphemeral { room, item },
         ))]
     }
+
+    /// [`Action::ForgetEdits`]: the message logger lets go of the texts the
+    /// edits of `item` replaced, in its channel, as MessageLoggerEnhanced's
+    /// Remove Edit History does. The Message Logger window keeps its
+    /// entries.
+    pub(super) fn forget_edits(&self, item: String) -> Vec<Effect> {
+        let kept = self
+            .state
+            .message(&item)
+            .is_some_and(|message| !message.earlier.is_empty());
+        if self.state.preview || !kept {
+            return vec![];
+        }
+        let Some(room) = self.state.room_of(&item).cloned() else {
+            return vec![];
+        };
+        vec![Effect::Backend(Command::Discord(
+            DiscordCommand::ForgetEdits { room, item },
+        ))]
+    }
 }

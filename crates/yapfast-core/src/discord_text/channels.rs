@@ -178,7 +178,13 @@ impl Channels {
                 let snapshots = discord.snapshots();
                 let snapshot = snapshots.borrow();
                 let me = snapshot.user_id.as_deref().unwrap_or_default();
-                self.logbook.created(message, me);
+                let loaded = self
+                    .open
+                    .iter()
+                    .chain(&self.aside)
+                    .chain(&self.recent)
+                    .any(|open| open.channel == message.channel_id);
+                self.logbook.created(message, me, loaded);
             }
             Live::Deleted { channel, id } => {
                 let found = find(channel, id).cloned();
@@ -186,7 +192,8 @@ impl Channels {
                     .deleted(channel, id, found.as_ref(), discord, done, events);
             }
             Live::Updated(message) => {
-                if let Some(before) = find(&message.channel_id, &message.id).cloned() {
+                let before = find(&message.channel_id, &message.id).cloned();
+                if let Some(before) = before.or_else(|| self.logbook.seen_before(message)) {
                     self.logbook.edited(&before, message, discord, events);
                 }
             }

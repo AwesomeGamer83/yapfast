@@ -52,6 +52,14 @@ when they're of the right kind. A change applies at once.
 
 ## Message Logger window
 
+The log takes deletions and edits in any channel Yapfast has the message of:
+those loaded (the open one, the thread beside it and those open lately) and,
+while the plugin is on, the newest 500 messages the gateway brought from
+channels that aren't (`discord_text/logbook.rs`, `SEEN`), as Equicord's logs
+whatever Discord's client has seen. In the chat, a message's menu has Remove
+Edit History while it shows texts its edits replaced, and a deleted message's
+has Remove from history; the window's log keeps its entries.
+
 With MessageLoggerEnhanced on, a history button on the title bar, beside the
 Inbox (or beside it at a header's end, with Discord's bar off), opens the
 Message Logger window from anywhere. Its tabs list deleted messages, edited messages

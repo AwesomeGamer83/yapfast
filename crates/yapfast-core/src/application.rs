@@ -2068,6 +2068,9 @@ pub enum Action {
     /// Hides an ephemeral message, the item, as Discord's "Dismiss message"
     /// does: only here, with no request. Phase 1d; application/ephemeral.rs.
     DismissEphemeral(String),
+    /// MessageLoggerEnhanced's Remove Edit History: forgets the texts the
+    /// edits of a message, the item, replaced. Only here.
+    ForgetEdits(String),
     Navigate(Navigation),
     FavoriteChannel {
         room: String,
@@ -4069,6 +4072,7 @@ impl Application {
             | Action::FocusCommandOption(_)
             | Action::CloseCommand(_) => self.command_action(action),
             Action::DismissEphemeral(item) => self.dismiss_ephemeral(item),
+            Action::ForgetEdits(item) => self.forget_edits(item),
             Action::CloseModal => {
                 // A form being sent stays until Discord answers.
                 if self

@@ -664,6 +664,28 @@ impl OpenChannel {
         true
     }
 
+    /// MessageLoggerEnhanced's Remove Edit History: lets go of the texts the
+    /// edits of `item` replaced. Whether there were any.
+    pub fn forget_edits(&mut self, item: &str) -> bool {
+        let Some(order) = sent_id(item).and_then(|id| id.parse::<u64>().ok()) else {
+            return false;
+        };
+        let Some(logged) = self.logged.get_mut(&order) else {
+            return false;
+        };
+        if logged.earlier.is_empty() {
+            return false;
+        }
+        if logged.deleted {
+            logged.earlier = Vec::new();
+        } else {
+            self.logged.remove(&order);
+        }
+        self.rendered.remove(&order);
+        self.dirty = true;
+        true
+    }
+
     fn insert(&mut self, message: Message) {
         if self.deleted.contains(&message.order()) {
             return;

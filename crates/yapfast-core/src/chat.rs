@@ -3432,6 +3432,12 @@ pub enum DiscordCommand {
         room: String,
         item: String,
     },
+    /// MessageLoggerEnhanced: forgets the texts the edits of `item` in
+    /// `room` replaced; see [`crate::application::Action::ForgetEdits`].
+    ForgetEdits {
+        room: String,
+        item: String,
+    },
     /// The GIF picker's home: trending terms with a GIF each, and a GIF for
     /// "Trending GIFs"; [`Event::GifCategories`] follows.
     GifCategories,

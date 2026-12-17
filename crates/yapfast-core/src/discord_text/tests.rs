@@ -2603,11 +2603,41 @@ fn the_message_logger_keeps_deleted_messages_and_earlier_texts() {
         channel: "11".into(),
         id: "99".into()
     }), "an unknown message isn't kept");
+    assert!(!open.forget_edits("d:5"), "no edits to forget");
+    assert!(open.forget_edits("d:3"), "Remove Edit History");
+    assert!(open.logged[&3].earlier.is_empty());
+    assert!(open.logged[&3].deleted, "it's still kept as deleted");
+    assert!(!open.forget_edits("d:3"), "nothing left to forget");
     assert!(!open.unlog("d:5"), "a message not deleted stays");
     assert!(open.unlog("d:3"), "Remove from history");
     let order: Vec<_> = open.shown.messages.keys().copied().collect();
     assert_eq!(order, [5]);
     assert!(!open.logged.contains_key(&3));
+}
+
+/// A channel that isn't loaded: while the logger is on, its newest
+/// messages are kept, so a deletion or an edit there has what was said.
+#[test]
+fn the_message_logger_keeps_what_unloaded_channels_said() {
+    let mut logbook = super::logbook::Logbook::default();
+    let said = Message {
+        content: "first".into(),
+        ..message("3", None)
+    };
+    logbook.created(&said, "me", false);
+    assert!(logbook.take_seen(&said.channel_id, "3").is_none(), "off: nothing kept");
+    logbook.keep_always = true;
+    logbook.created(&said, "me", true);
+    assert!(logbook.take_seen(&said.channel_id, "3").is_none(), "a loaded channel has its own");
+    logbook.created(&said, "me", false);
+    let edited = Message {
+        content: "second".into(),
+        ..message("3", None)
+    };
+    let before = logbook.seen_before(&edited).expect("kept");
+    assert_eq!(before.content, "first");
+    let gone = logbook.take_seen(&said.channel_id, "3").expect("kept");
+    assert_eq!(gone.content, "second", "the next change is told against the edit");
 }
 
 #[test]
