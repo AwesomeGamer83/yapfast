@@ -424,6 +424,7 @@ impl MemberLists {
                 Event::ReadySupplemental
                     | Event::PresenceUpdate
                     | Event::UserUpdate
+                    | Event::ChannelCreate
                     | Event::ChannelUpdate
                     | Event::ChannelRecipientAdd
                     | Event::ChannelRecipientRemove

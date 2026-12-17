@@ -26,7 +26,11 @@ overlapping avatars (sorted by user id) for more than two. Its row in the DM
 list has a green online dot while any other member is online; the header
 shows none. A group DM lists its members by name, with their
 presence, and a crown on whoever made it (the channel's `owner_id`), named
-"Group Owner", as a server's member list crowns its owner. Yapfast downloads the pictures of the first
+"Group Owner", as a server's member list crowns its owner. Its members change
+only by `CHANNEL_RECIPIENT_ADD` and `_REMOVE`: a `CHANNEL_CREATE` or
+`CHANNEL_UPDATE` for a group already known is built from one member's view and
+can leave someone out, so it adds whoever is new and takes no one away, and the
+open group's list is shown again. Yapfast downloads the pictures of the first
 150 DMs listed; the rest keep their initials.
 
 While someone other than this account types in a DM or group DM, its row's

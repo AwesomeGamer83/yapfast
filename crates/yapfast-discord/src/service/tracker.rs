@@ -1334,7 +1334,10 @@ impl Tracker {
     }
 
     /// Adds a DM or group DM from a channel object, learning the users it
-    /// carries.
+    /// carries. One already known keeps everyone it had: Discord sends
+    /// `CHANNEL_CREATE` again for a group DM opened again, built like its
+    /// `CHANNEL_UPDATE` from one member's view, which can leave a member out,
+    /// and only `CHANNEL_RECIPIENT_REMOVE` takes someone out of a group.
     fn put_private(&mut self, channel: &Value) {
         let Some(mut private) = ready::private_channel(channel) else {
             return;
@@ -1343,7 +1346,17 @@ impl Tracker {
         for user in channel["recipients"].as_array().into_iter().flatten() {
             self.learn_user(user);
         }
-        self.private.retain(|known| known.id != private.id);
+        if let Some(at) = self.private.iter().position(|known| known.id == private.id) {
+            let known = self.private.remove(at);
+            if private.group {
+                for user in known.recipients {
+                    if !private.recipients.contains(&user) {
+                        private.recipients.push(user);
+                    }
+                }
+                ready::sort_snowflakes(&mut private.recipients);
+            }
+        }
         self.private.push(private);
     }
 
@@ -4516,6 +4529,50 @@ mod tests {
             tracker.snapshot().account.as_ref().unwrap().username,
             "alice_new"
         );
+    }
+
+    #[test]
+    fn a_full_group_dm_opened_again_keeps_all_its_members() {
+        let names = Arc::new(RwLock::new(Names::default()));
+        let others: Vec<String> = (2..=10).map(|id| id.to_string()).collect();
+        let mut tracker = Tracker::from_ready(
+            "1".into(),
+            &json!({
+                "user": {"id": "1", "username": "me"},
+                "users": others.iter().map(|id| json!({"id": id, "username": format!("u{id}")})).collect::<Vec<_>>(),
+                "guilds": [],
+                "private_channels": [{
+                    "id": "60", "type": 3, "name": "Ten", "owner_id": "2",
+                    "recipient_ids": others,
+                }],
+            }),
+            names,
+        );
+        assert_eq!(tracker.group_members("60").unwrap().len(), 10);
+        // Opened again, Discord's CHANNEL_CREATE is built from member 7's
+        // view: this account listed, 7 left out.
+        let seen: Vec<_> = ["1", "2", "3", "4", "5", "6", "8", "9", "10"]
+            .iter()
+            .map(|id| json!({"id": id, "username": format!("u{id}")}))
+            .collect();
+        tracker.apply(
+            &Event::ChannelCreate,
+            &json!({"id": "60", "type": 3, "name": "Ten", "owner_id": "2", "recipients": seen}),
+        );
+        let ids: Vec<_> = tracker
+            .group_members("60")
+            .unwrap()
+            .into_iter()
+            .map(|member| member.user_id)
+            .collect();
+        assert_eq!(ids.len(), 10, "everyone, 7 too: {ids:?}");
+        assert!(ids.iter().any(|id| id == "7"));
+        // Leaving still takes them out.
+        tracker.apply(
+            &Event::ChannelRecipientRemove,
+            &json!({"channel_id": "60", "user": {"id": "7"}}),
+        );
+        assert_eq!(tracker.group_members("60").unwrap().len(), 9);
     }
 
     #[test]
