@@ -328,7 +328,15 @@ fn a_blocked_persons_message_shows_folded_until_asked() {
         ui.click("Show it").expect("Show it");
     });
     assert!(shows(&app, RILEYS));
-    assert!(!shows(&app, "Blocked message."));
+    assert!(!shows(&app, "Blocked user"), "folded no more");
+    // A line over it hides it again.
+    assert!(shows(&app, "Blocked message."));
+    interact(&mut app, |ui| {
+        ui.click("Hide").expect("Hide");
+    });
+    assert!(!shows(&app, RILEYS));
+    assert!(shows(&app, "Blocked user"));
+    assert!(shows(&app, "Show it"));
 }
 
 #[test]

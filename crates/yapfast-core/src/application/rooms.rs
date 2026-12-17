@@ -257,18 +257,17 @@ impl AppState {
     }
 
     /// Whether Yapfast can open a DM with someone: one that's listed, or a new
-    /// one with a Matrix user, a Discord friend, or someone in the open
-    /// Discord conversation, a server's channel or a group DM alike, but not
-    /// one blocked.
+    /// one with a Matrix user, a Discord friend, someone in the open Discord
+    /// conversation, a server's channel or a group DM alike, or someone
+    /// blocked, whose DM opens to read as Discord's client opens it.
     pub(super) fn can_message(&self, user: &str) -> bool {
         self.dm_with(user).is_some()
             || (!self.preview
                 && (user.starts_with('@')
                     || self.discord_friends.iter().any(|friend| friend == user)
                     || (self.discord_user.is_some()
-                        && self.selected.is_some()
-                        && self.person(user).is_some()
-                        && !self.is_blocked(user))))
+                        && (self.is_blocked(user)
+                            || (self.selected.is_some() && self.person(user).is_some())))))
     }
 
     /// Whether the open conversation is a Discord server's channel.

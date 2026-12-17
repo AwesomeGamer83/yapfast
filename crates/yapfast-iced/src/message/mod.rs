@@ -136,7 +136,9 @@ pub fn reveal_key(item: &str, index: usize) -> String {
     format!("{item}/a{index}")
 }
 
-/// Row `index`'s message, beside its gutter.
+/// Row `index`'s message, beside its gutter. One from a blocked or ignored
+/// account is collapsed until shown, and once shown has a line over it to
+/// hide it again, as Discord's client has.
 pub fn message_content<'a>(
     ctx: crate::ctx::Ctx<'a>,
     index: usize,
@@ -145,15 +147,70 @@ pub fn message_content<'a>(
     let Some(message) = ctx.row_message(index) else {
         return Space::new().into();
     };
-    if (message.blocked || message.ignored)
-        && !ctx
-            .lanes
-            .timeline
-            .revealed
-            .contains(&blocked_key(&message.item))
+    if !(message.blocked || message.ignored) {
+        return shown_content(ctx, index, look);
+    }
+    if !ctx
+        .lanes
+        .timeline
+        .revealed
+        .contains(&blocked_key(&message.item))
     {
         return hidden_row(ctx, look, message.blocked);
     }
+    column![
+        hide_line(ctx, look, message.blocked),
+        shown_content(ctx, index, look)
+    ]
+    .into()
+}
+
+/// The line over a blocked or ignored account's message shown: what it is,
+/// and Hide, which collapses it again.
+fn hide_line<'a>(ctx: crate::ctx::Ctx<'a>, look: &RowLook, blocked: bool) -> Element<'a, Message> {
+    let theme = ctx.look.theme;
+    let said = if blocked {
+        "Blocked message."
+    } else {
+        "Ignored message."
+    };
+    let gutter_width = crate::timeline::gutter(theme);
+    container(
+        row![
+            text(said)
+                .size(text_size(ctx))
+                .font(ITALIC)
+                .color(theme.secondary),
+            button(text("Hide").size(text_size(ctx)))
+                .padding(0)
+                .on_press(Message::Timeline(crate::timeline::Event::ShowBlocked(
+                    look.item.clone()
+                )))
+                .style(controls::ink_style(theme.link, theme.text)),
+        ]
+        .spacing(4)
+        .height(line_height(ctx))
+        .align_y(Alignment::Center),
+    )
+    .padding(Padding {
+        top: CONTENT_PAD,
+        bottom: 0.0,
+        left: gutter_width,
+        right: END_PAD,
+    })
+    .width(Length::Fill)
+    .into()
+}
+
+/// Row `index`'s message as it shows, its account blocked or not.
+fn shown_content<'a>(
+    ctx: crate::ctx::Ctx<'a>,
+    index: usize,
+    look: &'a RowLook,
+) -> Element<'a, Message> {
+    let Some(message) = ctx.row_message(index) else {
+        return Space::new().into();
+    };
     let theme = ctx.look.theme;
     let package_layout = ctx.themes.package_layout(&theme.id);
     let message_style = package_layout

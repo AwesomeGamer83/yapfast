@@ -574,7 +574,8 @@ Yapfast is back, rather than showing an error.
   (`ready::lottie_sticker`) decodes as Lottie; other pictures never reach
   ThorVG's parser, whatever their bytes.
 - Messages from people this account blocked show collapsed as "Blocked
-  message", which "Show it" opens, and they don't notify or show typing.
+  message", which "Show it" opens and "Hide" folds again, and they don't
+  notify or show typing. Their DM can still be opened (Message).
   Yapfast learns the blocked from READY's relationships (type 2) and keeps them
   current from RELATIONSHIP_ADD and RELATIONSHIP_REMOVE.
 - Messages from ignored users show collapsed in the timeline with a Show

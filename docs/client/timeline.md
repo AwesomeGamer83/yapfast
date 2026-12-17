@@ -302,9 +302,12 @@ slash command, where one may write, is written in the composer
   place as it last said it; while stepping, the window's press spot sends
   a message with each press, so one that sends nothing else is heard).
 - A message from someone this account blocked shows as "Blocked user"
-  and "Blocked message." with Show it, as Discord's does, until asked; with
-  blocked messages hidden in Settings, the core leaves them out.
-  Messages from ignored accounts show as "Ignored message." with Show.
+  and "Blocked message." with Show it, as Discord's does, until asked; once
+  shown, a line over it says "Blocked message." with Hide, which folds it
+  again. With blocked messages hidden in Settings, the core leaves them out.
+  Messages from ignored accounts show as "Ignored message." with Show, and
+  Hide likewise. Someone blocked keeps Message in their menus and profile:
+  their DM opens to read, as in Discord's client.
 - A masked link (words that aren't where they go) asks first: Go back,
   or Visit site. The text, and its embeds', is laid out once per message (`markdown.rs`):
 the core's blocks (headings, subtext, quotes, fenced code) apart, and in
