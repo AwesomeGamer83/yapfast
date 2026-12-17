@@ -4623,6 +4623,12 @@ impl Discord {
     }
 
     /// Declines a call ringing this account; the call goes on without it.
+    /// Rings `user` again in the DM or group DM call this account is in,
+    /// as Discord's client does for someone who left it.
+    pub async fn ring_again(&self, channel: &str, user: &str) -> Result<()> {
+        self.api.ring_one(channel, user).await
+    }
+
     pub async fn decline(&self, channel: &str) -> Result<()> {
         let me = self.snapshots.borrow().user_id.clone().unwrap_or_default();
         self.api.stop_ringing(channel, &me).await

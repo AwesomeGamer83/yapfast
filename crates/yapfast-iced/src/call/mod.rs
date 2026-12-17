@@ -78,6 +78,12 @@ pub struct Call {
     pub soundboard_volume: Option<u32>,
     /// The DM call whose region picker is open.
     pub region_picker: Option<String>,
+    /// The DM call this account is in, and who else was in it as last seen,
+    /// by Discord user id and name.
+    pub here: Option<(String, Vec<(String, String)>)>,
+    /// Who left that call since this account joined it: the call offers to
+    /// ring them again.
+    pub gone: Vec<(String, String)>,
     /// The share menu's choices, once its sources are listed; while
     /// they're being listed, which listing the menu waits for, by its
     /// count (`listings`), so one answering after a cancel opens nothing.
@@ -157,6 +163,8 @@ pub enum Event {
     Leave,
     ToggleRegionPicker(String),
     SetRegion(String, String),
+    /// Ring someone who left the DM call, by Discord user id.
+    RingAgain(String),
     Mute,
     Deafen,
     Camera,
@@ -303,6 +311,13 @@ pub fn update(app: &mut App, mut event: Event) -> Task<Message> {
         Event::SetRegion(room, region) => {
             app.call.region_picker = None;
             Action::SetCallRegion { room, region }
+        }
+        Event::RingAgain(user) => {
+            let Some((room, _)) = app.call.here.clone() else {
+                return Task::none();
+            };
+            app.call.gone.retain(|(left, _)| *left != user);
+            Action::RingAgain { room, user }
         }
         Event::ToggleOwnCamera | Event::ToggleNonVideo => {
             if matches!(event, Event::ToggleOwnCamera) {
@@ -640,6 +655,7 @@ pub fn call_sync(app: &mut App) -> Task<Message> {
     for sound in app.client.take_sounds() {
         play(app, sound);
     }
+    track_left(app);
     let voice = &app.client.state().voice;
     let watching: Vec<String> = voice
         .watching
@@ -836,6 +852,64 @@ pub(crate) fn choose_suppressor(app: &mut App, suppressor: yapfast_core::noise::
     app.layout.voice.noise_suppression = suppressor;
     yapfast_core::noise::set(suppressor);
     crate::layout::store(app.client.root(), "noise_suppression", suppressor);
+}
+
+/// Notes who left the DM call this account is in, so the call offers to
+/// ring them; someone back, or being rung, is offered no more. Only the
+/// call's people are looked at, a handful.
+fn track_left(app: &mut App) {
+    let voice = &app.client.state().voice;
+    let room = voice
+        .room
+        .as_deref()
+        .filter(|_| voice.active())
+        .filter(|room| {
+            yapfast_core::discord::parse_room(room)
+                .is_some_and(|(guild, _)| guild == yapfast_core::discord::DM_GUILD)
+        });
+    let Some(room) = room else {
+        app.call.here = None;
+        app.call.gone.clear();
+        return;
+    };
+    let others = || {
+        voice
+            .participants
+            .iter()
+            .filter(|person| !person.local)
+            .map(|person| (person.person.clone(), person.user.clone()))
+    };
+    let same_call = app.call.here.as_ref().is_some_and(|(known, _)| known == room);
+    if !same_call {
+        app.call.gone.clear();
+        app.call.here = Some((room.to_owned(), others().collect()));
+        return;
+    }
+    let Some((_, before)) = &mut app.call.here else {
+        return;
+    };
+    let unchanged = before.len() == voice.participants.iter().filter(|p| !p.local).count()
+        && others().zip(before.iter()).all(|(now, was)| now.0 == was.0);
+    if !unchanged {
+        let now: Vec<(String, String)> = others().collect();
+        for gone in before.iter().filter(|was| !now.iter().any(|is| is.0 == was.0)) {
+            if !app.call.gone.iter().any(|left| left.0 == gone.0) {
+                app.call.gone.push(gone.clone());
+            }
+        }
+        app.call.gone.retain(|left| !now.iter().any(|is| is.0 == left.0));
+        *before = now;
+    }
+    let ringing = app
+        .client
+        .state()
+        .rooms
+        .iter()
+        .find(|known| known.id == room)
+        .map_or(&[][..], |known| known.ringing.as_slice());
+    if !ringing.is_empty() {
+        app.call.gone.retain(|left| !ringing.iter().any(|rung| rung.id == left.0));
+    }
 }
 
 /// A call ringing this account rings until it's answered or stops.

@@ -2733,6 +2733,14 @@ impl Api {
             .await
     }
 
+    /// Rings one person in a DM or group DM call who isn't in it.
+    pub async fn ring_one(&self, channel: &str, user: &str) -> Result<()> {
+        let path = format!("/channels/{channel}/call/ring");
+        let body = json!({"recipients": [user]});
+        self.empty(with_json(self.request(Method::POST, &path), &body))
+            .await
+    }
+
     /// Stops ringing this account for a call, which declines it.
     pub async fn stop_ringing(&self, channel: &str, me: &str) -> Result<()> {
         let path = format!("/channels/{channel}/call/stop-ringing");

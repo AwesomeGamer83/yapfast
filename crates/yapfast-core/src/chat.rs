@@ -3526,6 +3526,11 @@ pub enum DiscordCommand {
     DeclineCall {
         room: String,
     },
+    /// Ring `user` in the Discord DM call this account is in, `room`.
+    RingAgain {
+        room: String,
+        user: String,
+    },
     /// Send a Discord user a friend request or accept theirs, or with
     /// `add` false, ignore theirs or cancel this account's.
     Friend {
