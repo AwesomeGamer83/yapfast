@@ -898,6 +898,32 @@ fn new_messages_leave_the_earlier_ones_being_read_where_they_are() {
 }
 
 #[test]
+fn minimizing_and_coming_back_keeps_the_reader_where_they_were() {
+    let (mut app, _folder) = preview();
+    long_history(&mut app, 80);
+    scroll_up(&mut app, 300.0);
+    let read = at_top(&app);
+    let (frame, was, heights) = (
+        app.shell.frame,
+        app.timeline.from_end,
+        app.timeline.heights.clone(),
+    );
+    // Windows makes a minimized window no size, and the list reports it
+    // laid out in no room.
+    let _ = app.update(Message::Shell(crate::shell::Event::Resized(
+        iced::Size::ZERO,
+    )));
+    let _ = app.timeline_reported(0.0, iced::Rectangle::default());
+    assert_eq!(app.shell.frame, frame, "the window's size stands");
+    assert_eq!(app.timeline.from_end, was);
+    assert_eq!(app.timeline.heights, heights, "no row measured again");
+    let _ = app.update(Message::Shell(crate::shell::Event::Resized(frame)));
+    interact(&mut app, |_| {});
+    assert_eq!(at_top(&app), read, "back on what was read");
+    assert!(!app.timeline.at_end);
+}
+
+#[test]
 fn a_report_made_before_a_move_ran_does_not_take_the_view_back() {
     let (mut app, _folder) = preview();
     long_history(&mut app, 80);

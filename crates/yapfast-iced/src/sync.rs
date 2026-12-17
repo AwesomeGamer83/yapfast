@@ -811,6 +811,12 @@ impl App {
         from_end: f32,
         bounds: iced::Rectangle,
     ) -> Task<Message> {
+        // A minimized window lays the list out in no room, where it can only
+        // be at its end: taken as where it is, the reader's place would go,
+        // and every row would be measured again at no width.
+        if bounds.width < 1.0 || bounds.height < 1.0 {
+            return Task::none();
+        }
         self.timeline.height = bounds.height;
         self.timeline.place.set(bounds);
         // While a move asked of the list is in flight, this report was made

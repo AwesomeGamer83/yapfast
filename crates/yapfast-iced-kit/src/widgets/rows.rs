@@ -202,7 +202,9 @@ impl<M> Widget<M, Theme, Renderer> for Rows<'_, M> {
                     node
                 })
                 .collect();
-            if !found.is_empty() {
+            // A minimized window lays everything out in no room: heights
+            // found there, every line wrapped at each letter, are no row's.
+            if !found.is_empty() && width >= 1.0 && measure.viewport_height >= 1.0 {
                 measure.found.borrow_mut().extend(found);
             }
             let state = tree.state.downcast_mut::<RowsState>();

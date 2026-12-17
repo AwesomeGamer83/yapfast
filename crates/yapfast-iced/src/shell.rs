@@ -317,6 +317,9 @@ impl App {
                 }
                 Task::none()
             }
+            // Windows makes a minimized window no size at all; what's laid
+            // out for it stays as it was until it's back.
+            Event::Resized(size) if size.width < 1.0 || size.height < 1.0 => Task::none(),
             Event::Resized(size) => {
                 self.shell.frame = size;
                 // Glass shows its old blur stretched, and bakes the new one
