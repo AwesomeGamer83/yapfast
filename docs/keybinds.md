@@ -147,7 +147,11 @@ recorded: a key with a scan code of 0, as keyboard software and remappers
 send, takes it from its virtual key in the focused window's keyboard layout,
 and every code goes through winit's own mapping. Before this the hook missed
 such keys altogether, in other apps and in Yapfast. Windows' made-up Left
-Ctrl that AltGr sends holds nothing.
+Ctrl that AltGr sends holds nothing. The hook marks Right Shift as an extended key, which the
+window's events don't and no extended key's code is, so it's taken as plain
+Right Shift: before, a keybind on Right Shift worked only with Yapfast in
+front (`a_modifier_alone_toggles_from_the_hook`, run on real Windows with
+`SendInput`).
 
 Windows may never send a key-up: the secure desktop (UAC, the lock screen)
 takes the keys, and Windows keeps input into a program run as administrator,

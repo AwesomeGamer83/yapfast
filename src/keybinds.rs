@@ -1365,6 +1365,12 @@ mod windows {
         event(code, down, virtual_key);
     }
 
+    /// Right Shift's scan code. The low-level hook marks it extended, which
+    /// the window's own key events don't, and no extended key has its code:
+    /// taken as `0xE036`, it was a key winit doesn't know, and a keybind on
+    /// Right Shift never ran with another app in front.
+    const RIGHT_SHIFT: u32 = 0x36;
+
     /// The key as winit names it, which is how settings recorded it: a scan
     /// code of 0, as keyboard software and remappers send, comes from the
     /// virtual key in the focused window's layout, and the code goes
@@ -1381,7 +1387,7 @@ mod windows {
                 let thread = GetWindowThreadProcessId(GetForegroundWindow(), ptr::null_mut());
                 MapVirtualKeyExW(key.vkCode, MAPVK_VK_TO_VSC_EX, GetKeyboardLayout(thread))
             }
-        } else if key.flags & LLKHF_EXTENDED != 0 {
+        } else if key.flags & LLKHF_EXTENDED != 0 && key.scanCode != RIGHT_SHIFT {
             key.scanCode | 0xE000
         } else {
             key.scanCode
@@ -1917,6 +1923,35 @@ mod windows {
         /// The hook hears the keys typed anywhere, down and up, and a
         /// combination toggles once. Run it alone, on a desktop, or under
         /// Wine with an X server.
+        /// A modifier alone, as Right Shift bound to Toggle Deafen, toggles
+        /// once a press with another app in front; pressed again, again.
+        #[test]
+        #[ignore = "types into the desktop"]
+        fn a_modifier_alone_toggles_from_the_hook() {
+            let _talk = TALK_STATE
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let (sink, toggles) = sink();
+            let hook = Hook::start(
+                Matcher::new(&[watched(Action::ToggleDeafen, &[0x36])]), // Right Shift
+                sink,
+                Arc::new(|_| {}),
+            )
+            .expect("no hook");
+            for presses in 1..=2 {
+                send(0x36, false);
+                send(0x36, true);
+                let until = Instant::now() + Duration::from_secs(2);
+                while toggles.lock().unwrap().len() < presses {
+                    assert!(Instant::now() < until, "press {presses} of Right Shift didn't toggle");
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            assert_eq!(*toggles.lock().unwrap(), [Action::ToggleDeafen; 2]);
+            drop(hook);
+        }
+
         #[test]
         #[ignore = "types into the desktop"]
         fn the_hook_hears_the_keys_go_down_and_up() {
