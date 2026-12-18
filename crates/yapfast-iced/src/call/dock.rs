@@ -406,18 +406,14 @@ fn sharing_line<'a>(
     };
     row![
         container(lead).width(LEAD).align_y(Alignment::Center),
-        column![
-            text("Your screen")
-                .size(14)
-                .font(BOLD)
-                .color(theme.text)
-                .wrapping(text::Wrapping::None),
-            text(words)
-                .size(13)
-                .color(theme.muted)
-                .wrapping(text::Wrapping::None),
-        ]
-        .width(Length::Fill),
+        // A long channel or group name ends in an ellipsis inside the
+        // dock, rather than running out over the chat beside it.
+        container(column![
+            elide("Your screen").size(14).font(BOLD).color(theme.text),
+            elide(words).size(13).color(theme.muted),
+        ])
+        .width(Length::Fill)
+        .clip(true),
         dock_icon(
             ctx,
             Icon::ScreenShareOff,
