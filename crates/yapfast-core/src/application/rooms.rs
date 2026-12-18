@@ -26,6 +26,9 @@ pub enum MenuChoice {
     RemoveFavorite,
     /// Start a DM's call, or join the one going on.
     Call,
+    /// Ring someone in the DM or group DM call this account is in, who isn't
+    /// in it; on a group's row, everyone who isn't.
+    Ring,
     /// Write this account's note on a Discord DM's other person, or the
     /// nickname it gives them as a friend.
     AddNote,
@@ -233,6 +236,15 @@ impl AppState {
         if !me && self.can_message(user) {
             choices.push(MenuChoice::Message);
         }
+        // A group DM's member, from its member list, while in its call.
+        if !me
+            && let Some(group) = self
+                .selected_room()
+                .filter(|room| room.direct && room.person.is_none())
+            && self.can_ring(&group.id, Some(user))
+        {
+            choices.push(MenuChoice::Ring);
+        }
         // Matrix IDs start with `@`; Discord user ids are numbers.
         if !me && !self.preview && !user.starts_with('@') && self.discord_user.is_some() {
             let blocked = self.is_blocked(user);
@@ -268,6 +280,23 @@ impl AppState {
                     || (self.discord_user.is_some()
                         && (self.is_blocked(user)
                             || (self.selected.is_some() && self.person(user).is_some())))))
+    }
+
+    /// Whether this account can ring `user` in the Discord DM or group DM
+    /// `room`, or with none everyone it calls: only from within that DM's
+    /// call, and not someone already in it. A server's voice channel rings
+    /// nobody.
+    pub(super) fn can_ring(&self, room: &str, user: Option<&str>) -> bool {
+        self.voice.active()
+            && self.voice.room.as_deref() == Some(room)
+            && discord::parse_room(room).is_some_and(|(guild, _)| guild == discord::DM_GUILD)
+            && user.is_none_or(|user| {
+                !self
+                    .voice
+                    .participants
+                    .iter()
+                    .any(|person| person.person == user || person.id == user)
+            })
     }
 
     /// Whether the open conversation is a Discord server's channel.
@@ -326,6 +355,9 @@ impl AppState {
         }
         if room.direct && !connected && self.can_join_voice(id) {
             choices.push(MenuChoice::Call);
+        }
+        if room.direct && self.can_ring(id, room.person.as_deref()) {
+            choices.push(MenuChoice::Ring);
         }
         let discord = room.network == Network::Discord
             && room.direct

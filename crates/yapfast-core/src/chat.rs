@@ -3526,10 +3526,11 @@ pub enum DiscordCommand {
     DeclineCall {
         room: String,
     },
-    /// Ring `user` in the Discord DM call this account is in, `room`.
-    RingAgain {
+    /// Ring `user` in the Discord DM call this account is in, `room`, or
+    /// with none everyone who isn't in it.
+    Ring {
         room: String,
-        user: String,
+        user: Option<String>,
     },
     /// Ask Discord for the picture it keeps of `user`'s stream in the DM
     /// call `room`; [`Event::StreamPreview`] follows.

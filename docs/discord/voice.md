@@ -534,10 +534,12 @@ does; otherwise, or when Discord refuses, the call says so until someone
 comes, and the other person sees the call only in the DM. Yapfast plays a soft
 ringback while nobody has come. People
 being rung show in the call faded, "Calling...", until they answer or Discord
-stops ringing them. Someone who leaves a DM or group DM call this account is
-still in gets a "Ring <name>" chip beside the call's line (`call::track_left`,
-from the call's own people, a handful); it posts the same endpoint with just
-them in `recipients`, and they show as being rung once Discord says so.
+stops ringing them. While this account is in a DM's or group DM's call, Ring
+in the menu of that DM's row, or of a member of the group's member list who
+isn't in the call, rings them (`AppState::can_ring`): the same endpoint with
+just them in `recipients`, or on a group's row with none, which rings everyone
+not there. It's offered nowhere else, and never in a server's voice
+channel, where nobody can be rung.
 
 A call ringing this account shows a card at the top of the window with the
 DM's picture, Decline and Accept, and Yapfast rings: a rising arpeggio

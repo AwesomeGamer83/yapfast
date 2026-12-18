@@ -210,6 +210,10 @@ pub fn choose_person(
         }),
         MenuChoice::Message => Some(Action::MessagePerson(user.clone())),
         MenuChoice::Call => Some(ask(PersonAsk::Call)),
+        MenuChoice::Ring => app.client.state().selected.clone().map(|room| Action::Ring {
+            room,
+            user: Some(user.clone()),
+        }),
         MenuChoice::AddFriend | MenuChoice::AcceptFriend => Some(Action::Befriend(user.clone())),
         MenuChoice::CancelFriendRequest => Some(Action::RemoveFriendRequest(user.clone())),
         MenuChoice::AddNote => Some(ask(PersonAsk::Note)),
@@ -669,6 +673,7 @@ pub(crate) fn acts(choice: MenuChoice) -> bool {
         MenuChoice::Profile
             | MenuChoice::Message
             | MenuChoice::Call
+            | MenuChoice::Ring
             | MenuChoice::AddFriend
             | MenuChoice::AcceptFriend
             | MenuChoice::CancelFriendRequest
@@ -779,7 +784,7 @@ pub(crate) fn discord_rank(choice: MenuChoice) -> u8 {
         MenuChoice::Profile => 1,
         MenuChoice::Mention => 2,
         MenuChoice::Message => 3,
-        MenuChoice::Call => 4,
+        MenuChoice::Call | MenuChoice::Ring => 4,
         MenuChoice::AddNote => 5,
         MenuChoice::AddNickname | MenuChoice::EditNickname => 6,
         MenuChoice::EditServerProfile => 7,

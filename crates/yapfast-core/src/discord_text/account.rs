@@ -662,12 +662,16 @@ pub(super) fn command(
         }
         return None;
     }
-    if let Command::Discord(DiscordCommand::RingAgain { room, user }) = command {
+    if let Command::Discord(DiscordCommand::Ring { room, user }) = command {
         if let (Ok(discord), Some((_, channel))) = (discord, discord::parse_room(&room)) {
             let (discord, events, channel) = (discord.clone(), events.clone(), channel.to_owned());
             // The call says it's calling them when Discord confirms it.
             tokio::spawn(async move {
-                if let Err(error) = discord.ring_again(&channel, &user).await {
+                let rang = match &user {
+                    Some(user) => discord.ring_again(&channel, user).await,
+                    None => discord.ring(&channel).await.map(|_| ()),
+                };
+                if let Err(error) = rang {
                     let _ = events.send(Event::RoomError {
                         room,
                         message: format!("Could not ring them: {error}"),

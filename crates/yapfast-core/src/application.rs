@@ -2338,11 +2338,11 @@ pub enum Action {
     /// other call, without opening the conversation; or decline it.
     AcceptCall(String),
     DeclineCall(String),
-    /// Ring someone, by Discord user id, in the DM call this account is in,
-    /// as for someone who left it.
-    RingAgain {
+    /// Ring someone, by Discord user id, in the DM or group DM call this
+    /// account is in, or with none everyone who isn't in it.
+    Ring {
         room: String,
-        user: String,
+        user: Option<String>,
     },
     /// Ask for the picture Discord keeps of `user`'s stream in the DM call
     /// this account is in, `room`.
@@ -4512,15 +4512,11 @@ impl Application {
                     user,
                 }))]
             }
-            Action::RingAgain { room, user } => {
-                let here = self.state.voice.active() && self.state.voice.room.as_deref() == Some(&room);
-                if !here || self.state.preview {
+            Action::Ring { room, user } => {
+                if self.state.preview || !self.state.can_ring(&room, user.as_deref()) {
                     return vec![];
                 }
-                vec![Effect::Backend(Command::Discord(DiscordCommand::RingAgain {
-                    room,
-                    user,
-                }))]
+                vec![Effect::Backend(Command::Discord(DiscordCommand::Ring { room, user }))]
             }
             // Discord takes no request to someone blocked.
             Action::Befriend(user) => match self.state.relation(&user) {

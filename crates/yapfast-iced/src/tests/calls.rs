@@ -1025,47 +1025,59 @@ fn stream_previews_are_asked_for_only_when_turned_on() {
 }
 
 #[test]
-fn someone_who_leaves_a_dm_call_can_be_rung_again() {
+fn ring_is_offered_in_a_dm_calls_menus_only_while_in_it() {
+    use yapfast_core::application::MenuChoice;
     let (mut app, _folder, _) = in_call();
     let dm = "discord:@me:42";
+    let group = "discord:@me:43";
     super::change(&mut app, move |state| {
-        let mut room = (**state
+        let riley = (**state
             .rooms
             .iter()
             .find(|room| room.id == "riley")
             .expect("Riley's DM"))
         .clone();
-        room.id = dm.into();
-        room.capabilities.dm_calls = true;
-        state.rooms.push(std::sync::Arc::new(room));
-        state.voice.room = Some(dm.into());
+        let mut one = riley.clone();
+        one.id = dm.into();
+        one.person = Some("77".into());
+        one.capabilities.dm_calls = true;
+        let mut many = riley;
+        many.id = group.into();
+        many.person = None;
+        many.capabilities.dm_calls = true;
+        state.rooms.push(std::sync::Arc::new(one));
+        state.rooms.push(std::sync::Arc::new(many));
+        state.voice.participants.retain(|person| person.local);
+    });
+    let rings = |app: &App, id: &str| app.client.state().menu_choices(id).contains(&MenuChoice::Ring);
+    // In a server's voice channel: nobody can be rung.
+    assert!(!rings(&app, dm), "not in that DM's call");
+    super::change(&mut app, move |state| state.voice.room = Some(dm.into()));
+    assert!(rings(&app, dm), "in its call, without them");
+    assert!(!rings(&app, group), "another DM's call");
+    super::change(&mut app, |state| {
         let mut ana = state.voice.participants[0].clone();
         ana.id = "ana-call".into();
         ana.person = "77".into();
-        ana.user = "Ana".into();
         ana.local = false;
-        state.voice.participants.retain(|person| person.local);
         state.voice.participants.push(ana);
     });
+    assert!(!rings(&app, dm), "they're in the call");
+    super::change(&mut app, move |state| state.voice.room = Some(group.into()));
+    assert!(rings(&app, group), "a group's row rings everyone who isn't there");
+    // In the group's member list: a member not in the call, not one who is.
+    app.client.dispatch(Action::Open(group.into()));
     let _ = app.sync();
-    assert!(app.call.gone.is_empty(), "everyone's here");
-    super::change(&mut app, |state| {
-        state.voice.participants.retain(|person| person.local);
-    });
-    let _ = app.sync();
-    assert_eq!(app.call.gone, [("77".to_owned(), "Ana".to_owned())]);
-    app.client.dispatch(Action::Open(dm.into()));
-    let _ = app.sync();
-    assert_eq!(app.client.state().selected.as_deref(), Some(dm));
-    let line = crate::call::stage::voice_description(&app);
-    assert!(shows(&app, &line), "the call's line: {line}");
-    assert!(shows(&app, "Ring Ana"));
-    let _ = crate::call::update(&mut app, Event::RingAgain("77".into()));
-    assert!(app.call.gone.is_empty(), "rung, so the call says it's calling her");
-    // Back in the call, she's offered no more; a call left forgets them.
-    super::change(&mut app, |state| state.voice.room = None);
-    let _ = app.sync();
-    assert!(app.call.here.is_none());
+    let state = app.client.state();
+    assert!(state.person_choices("88").contains(&MenuChoice::Ring));
+    assert!(!state.person_choices("77").contains(&MenuChoice::Ring), "she's in it");
+    let _ = crate::person_menu::choose_person(
+        &mut app,
+        "77".into(),
+        crate::person_menu::CONTEXT_MENU,
+        MenuChoice::Ring,
+        None,
+    );
 }
 
 #[test]

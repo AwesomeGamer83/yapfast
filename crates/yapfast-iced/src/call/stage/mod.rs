@@ -536,33 +536,6 @@ pub fn call_panel(app: &App) -> Element<'_, Message> {
             words.align_x(Alignment::Center).width(Length::Fill).into()
         }
     };
-    // Someone who left the DM call can be rung again, as Discord's client
-    // offers.
-    let words: Element<'_, Message> = if app.call.gone.is_empty() {
-        words
-    } else {
-        let mut line = row![words].spacing(10).align_y(Alignment::Center);
-        for (user, name) in &app.call.gone {
-            line = line.push(
-                iced::widget::button(text(format!("Ring {name}")).size(13).color(theme.text))
-                    .padding([3, 10])
-                    .on_press(Message::Call(super::Event::RingAgain(user.clone())))
-                    .style(move |_, status| iced::widget::button::Style {
-                        background: Some(
-                            if controls::lights(status) {
-                                theme.hover
-                            } else {
-                                theme.raised
-                            }
-                            .into(),
-                        ),
-                        border: crate::style::round(12),
-                        ..Default::default()
-                    }),
-            );
-        }
-        line.into()
-    };
     let line = container(words)
         .align_x(Alignment::Center)
         .width(Length::Fill)

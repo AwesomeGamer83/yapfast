@@ -311,6 +311,10 @@ pub fn choose_place(app: &mut App, place: String, choice: MenuChoice) -> Task<Me
         MenuChoice::OpenChat => Action::OpenChat(place),
         MenuChoice::Profile => Action::ShowDmProfile(place),
         MenuChoice::Call => Action::RequestJoinVoice(place),
+        MenuChoice::Ring => Action::Ring {
+            room: place,
+            user: None,
+        },
         MenuChoice::Pin | MenuChoice::Unpin => Action::Pin {
             room: place,
             pinned: choice == MenuChoice::Pin,
@@ -934,7 +938,7 @@ pub fn icon(choice: MenuChoice) -> Icon {
     match choice {
         C::AddFavorite | C::RemoveFavorite => Icon::Star,
         C::MarkRead => Icon::Check,
-        C::JoinVoice | C::Call => Icon::Phone,
+        C::JoinVoice | C::Call | C::Ring => Icon::Phone,
         C::OpenChat => Icon::ForumPost,
         C::Profile => Icon::User,
         C::Message => Icon::Dm,
@@ -998,6 +1002,7 @@ pub fn label(choice: MenuChoice) -> &'static str {
         MenuChoice::Pin => "Pin",
         MenuChoice::Unpin => "Unpin",
         MenuChoice::Call => "Start call",
+        MenuChoice::Ring => "Ring",
         MenuChoice::AddNote => "Add note",
         MenuChoice::AddNickname => "Add friend nickname",
         MenuChoice::EditNickname => "Change friend nickname",
