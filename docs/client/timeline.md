@@ -90,7 +90,11 @@ says *Click to see attachment*, as Discord's quote; or who used the
 command it answers), the author line, its text ending in a muted
 `(edited)` once edited (on a line of its own after a block, and left out of
 copied text: `timeline::mark_edited`), its pictures,
-a file's card (its name and size), link previews and bots' cards (a bar of
+a file's card (its name and size; a text file's, by its ending, has its first
+six lines over them in monospace, read once as the file comes into view
+from the first 64 KiB by an HTTP range (`Attachment::previews_text`,
+`Discord::text_head`), and Expand shows up to 400 lines of what was read),
+link previews and bots' cards (a bar of
 their colour, site, author, title, description, fields, pictures,
 thumbnail and footer; as wide as what's in it, up to 432 px, and a theme's
 ground, art and outline under the card stop at its edge too), stickers, a poll, a voice message, an app's

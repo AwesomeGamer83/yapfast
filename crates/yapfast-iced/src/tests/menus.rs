@@ -1231,6 +1231,70 @@ fn translate_in_a_messages_menu_shows_the_english_under_it() {
     assert!(rows(&app).iter().any(|(label, ..)| label == "Hide translation"));
 }
 
+/// A text file's card shows its first lines as it comes into view, read
+/// once, and Expand shows the rest of what was read.
+#[test]
+fn a_text_files_card_previews_its_first_lines() {
+    use std::sync::Arc;
+    use yapfast_core::{
+        application::TextPreview,
+        chat::{Attachment, ChatMessage, Event},
+    };
+    let (mut app, _folder) = discord_server(0, |_, _| {});
+    app.client
+        .dispatch(Action::Navigate(Navigation::Server(SERVER.into())));
+    app.client.dispatch(Action::SelectRoom(GENERAL.into()));
+    let url = "https://cdn.discordapp.com/attachments/1/2/features.txt";
+    super::change(&mut app, |state| {
+        state.messages = Arc::new(vec![Arc::new(ChatMessage {
+            item: "d:8".into(),
+            author: "Sam".into(),
+            timestamp: 1,
+            attachments: vec![Attachment {
+                name: "features.txt".into(),
+                size: Some(200),
+                image: false,
+                dimensions: None,
+                preview: None,
+                preview_failed: false,
+                placement: yapfast_core::chat::Placement::Message,
+                from_embed: false,
+                gif: None,
+                spoiler: false,
+                video: false,
+                audio: false,
+                url: Some(url.into()),
+                description: None,
+            }],
+            ..Default::default()
+        })]);
+    });
+    interact(&mut app, |_| {});
+    assert_eq!(
+        app.client.state().text_previews.get(url),
+        Some(&TextPreview::Asked),
+        "asked for as it shows"
+    );
+    let text: String = (1..=8).flat_map(|line| [format!("line {line}"), "\n".into()]).collect();
+    app.client.apply(Event::TextPreviewed {
+        url: url.into(),
+        result: Ok((text, true)),
+    });
+    let _ = app.sync();
+    assert!(shows(&app, "features.txt"));
+    let lines = |to: usize| {
+        (1..=to)
+            .map(|line| format!("line {line}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(shows(&app, &lines(6)), "its first lines");
+    let _ = app.update(Message::ExpandText(url.into()));
+    assert!(shows(&app, &lines(8)), "expanded, all of it");
+    let _ = app.update(Message::ExpandText(url.into()));
+    assert!(shows(&app, &lines(6)), "and back");
+}
+
 /// Gravecord's ZipPreview: with its switch on, a `.zip` file's card offers
 /// Show contents, which asks for its listing once and shows its files.
 #[test]

@@ -3756,6 +3756,32 @@ impl Discord {
 
     /// What a `.zip` attachment of `size` bytes holds (Gravecord's
     /// ZipPreview): its directory, read from its end by ranges.
+    /// The first `most` bytes of a text file of `size` bytes, as text, and
+    /// whether that's all of it: one HTTP range, so a large log costs only
+    /// its head. A file with a NUL in it isn't text.
+    pub async fn text_head(&self, url: &str, size: u64, most: u64) -> Result<(String, bool)> {
+        let to = size.min(most).max(1);
+        let mut part = self.api.download_part(url, 0, Some(to), size.max(1)).await?;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = futures_util::StreamExt::next(&mut part.chunks).await {
+            bytes.extend_from_slice(&chunk?);
+            if bytes.len() as u64 >= most {
+                bytes.truncate(most as usize);
+                break;
+            }
+        }
+        if bytes.contains(&0) {
+            bail!("not a text file");
+        }
+        let whole = bytes.len() as u64 >= size;
+        let mut text = String::from_utf8_lossy(&bytes).into_owned();
+        if !whole && let Some(cut) = text.rfind('\n') {
+            // The last line read may be cut, even mid-letter.
+            text.truncate(cut);
+        }
+        Ok((text, whole))
+    }
+
     pub async fn zip_entries(&self, url: &str, size: u64) -> Result<Vec<crate::zip_list::ZipEntry>> {
         use crate::zip_list::{MOST_DIRECTORY, TAIL, directory, entries};
         let part = |from: u64, to: u64| async move {

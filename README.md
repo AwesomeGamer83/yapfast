@@ -59,7 +59,7 @@ Each is a switch in Settings → Plugins and costs nothing while off.
 - Screen sharing with all applications' sound also sends the voice messages and videos you play in Yapfast, but never the call's voices.
 - Calls ride out a VPN or network change: they keep reconnecting for up to 60 s and reconnect fully when your address changed, instead of ending.
 - A call moves off a voice server that stops answering.
-- "Ring <name>" for someone who left your DM or group call.
+- Ring someone from their DM's right-click menu, or from a group chat's member list, while you're in that call and they aren't.
 - Mute Stream in a live person's right-click menu.
 - "Stream previews in DM calls" switch in Voice & Video (off by default).
 - Change your live stream's resolution, frame rate, sound and quality instantly from its menu; the quality sliders stop on every step.
@@ -79,6 +79,7 @@ Each is a switch in Settings → Plugins and costs nothing while off.
 - @mentions turn blue in the message box as you type them.
 - Double-click your own message to edit it, someone else's to reply.
 - A GIF sent as a short link shows without the link text.
+- Text files (.txt, .log, .json, code and more) show their first lines in their card, with Expand, as in Discord.
 - A shown blocked message can be hidden again.
 - Reactions on notices (joins, pins and so on), and sharp reaction emoji at any display scale.
 - MP3s play in their audio card; a reply to files says "Click to see attachment"; only a reply's quote jumps to its message.

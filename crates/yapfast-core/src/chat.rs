@@ -2049,6 +2049,31 @@ pub struct Attachment {
     pub description: Option<String>,
 }
 
+/// The endings of files whose first lines a message's card shows, as
+/// Discord's client previews text files.
+const TEXT_ENDINGS: &[&str] = &[
+    "txt", "md", "log", "json", "csv", "tsv", "xml", "yml", "yaml", "toml", "ini", "cfg", "conf",
+    "rs", "py", "js", "ts", "jsx", "tsx", "c", "h", "cpp", "hpp", "cc", "cs", "java", "kt", "go",
+    "rb", "php", "lua", "sh", "bat", "ps1", "sql", "html", "css", "scss", "swift", "diff", "patch",
+];
+
+impl Attachment {
+    /// A file sent to the channel whose first lines its card shows: a text
+    /// file by its name, with an address and a size.
+    pub fn previews_text(&self) -> bool {
+        !self.image
+            && !self.video
+            && !self.audio
+            && !self.from_embed
+            && self.url.is_some()
+            && self.size.is_some_and(|size| size > 0)
+            && self
+                .name
+                .rsplit_once('.')
+                .is_some_and(|(_, ending)| TEXT_ENDINGS.contains(&ending.to_ascii_lowercase().as_str()))
+    }
+}
+
 /// What [`Command::Video`] tells the video playing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum VideoCommand {
@@ -3840,6 +3865,9 @@ pub enum DiscordCommand {
     /// List what a `.zip` attachment of `size` bytes holds (Gravecord's
     /// ZipPreview); [`Event::ZipListed`] follows.
     ZipEntries { url: String, size: u64 },
+    /// Read the first lines of a text attachment of `size` bytes;
+    /// [`Event::TextPreviewed`] follows.
+    TextPreview { url: String, size: u64 },
     /// Translate a message's text, by its item, to a language by Google's
     /// code (Gravecord's Translate); [`Event::Translated`] follows.
     Translate { item: String, text: String, to: String },
@@ -5680,6 +5708,11 @@ pub enum Event {
     ZipListed {
         url: String,
         result: Result<Vec<(String, u64)>, String>,
+    },
+    /// A text attachment's first lines, and whether they're all of it.
+    TextPreviewed {
+        url: String,
+        result: Result<(String, bool), String>,
     },
     /// A message's translation, by its item: the language it was in and the
     /// text; or why there's none.

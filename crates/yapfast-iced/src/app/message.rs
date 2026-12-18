@@ -150,6 +150,9 @@ pub enum Message {
     /// A `.zip` attachment's listing opened or closed, by its address and
     /// size (Gravecord's ZipPreview).
     ToggleZip(String, u64),
+    /// A text attachment's preview shown whole, or its first lines again, by
+    /// its address.
+    ExpandText(String),
     /// New video frames the view shows differently: a source's first, or
     /// a message's video's, with how far it's got (milliseconds).
     Frames(Option<u64>),

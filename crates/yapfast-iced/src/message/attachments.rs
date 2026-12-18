@@ -360,7 +360,12 @@ pub fn file_card<'a>(
 ) -> Element<'a, Message> {
     let theme = ctx.look.theme;
     let (ground, edge) = (theme.sidebar, theme.edge);
-    let mut card = column![file_row(ctx, item, index, attachment, Icon::File)];
+    // A text file's first lines over its name, as Discord's card has them.
+    let mut card = match text_read(ctx, attachment) {
+        Some((text, _, expanded)) => column![text_lines(ctx, text, expanded)].spacing(10),
+        None => column![],
+    };
+    card = card.push(file_row(ctx, item, index, attachment, Icon::File));
     if let Some(listing) = zipped(ctx, attachment)
         .and_then(|(url, _)| ctx.state.zip_listings.get(url))
     {
@@ -410,6 +415,21 @@ pub fn file_row<'a>(
                 .color(theme.muted),
         );
     }
+    // Expand while there's more than the first lines; collapse again.
+    let expand = text_read(ctx, attachment)
+        .filter(|(text, whole, expanded)| *expanded || !whole || text.lines().nth(TEXT_LINES).is_some())
+        .and_then(|(_, _, expanded)| {
+            let url = attachment.url.as_deref()?;
+            Some(
+                ctx.look
+                    .icon_button(
+                        if expanded { Icon::ChevronUp } else { Icon::ChevronDown },
+                        if expanded { "Collapse" } else { "Expand" },
+                        Message::ExpandText(url.to_owned()),
+                    )
+                    .size(32.0, 20),
+            )
+        });
     let open = zipped(ctx, attachment).map(|(url, size)| {
         let shown = ctx.state.zip_listings.contains_key(url);
         ctx.look
@@ -427,6 +447,9 @@ pub fn file_row<'a>(
     if let Some(open) = open {
         line = line.push(open);
     }
+    if let Some(expand) = expand {
+        line = line.push(expand);
+    }
     line.push(
         ctx.look
             .icon_button(
@@ -438,6 +461,49 @@ pub fn file_row<'a>(
     )
     .spacing(12)
     .align_y(Alignment::Center)
+    .into()
+}
+
+/// The lines a text file's card shows until expanded.
+const TEXT_LINES: usize = 6;
+/// The most lines an expanded card lays out: what's read is at most 64 KiB.
+const TEXT_MOST_LINES: usize = 400;
+
+/// What was read of a text attachment, whether that's all of it, and
+/// whether its card shows it expanded; none until read, or when it isn't
+/// text.
+fn text_read<'a>(ctx: crate::ctx::Ctx<'a>, attachment: &'a Attachment) -> Option<(&'a str, bool, bool)> {
+    if !attachment.previews_text() {
+        return None;
+    }
+    match ctx.state.text_previews.get(attachment.url.as_deref()?)? {
+        yapfast_core::application::TextPreview::Read { text, whole, expanded } => {
+            Some((text, *whole, *expanded))
+        }
+        _ => None,
+    }
+}
+
+/// A text file's lines in monospace on a sunken ground: the first few, or
+/// all that was read.
+fn text_lines<'a>(ctx: crate::ctx::Ctx<'a>, body: &'a str, expanded: bool) -> Element<'a, Message> {
+    let theme = ctx.look.theme;
+    let most = if expanded { TEXT_MOST_LINES } else { TEXT_LINES };
+    let end = body
+        .match_indices('\n')
+        .nth(most - 1)
+        .map_or(body.len(), |(at, _)| at);
+    let shown = body[..end].trim_end();
+    let ground = theme.sunken;
+    container(
+        text(shown)
+            .size(theme.type_size("small", 13.0))
+            .font(iced::Font::MONOSPACE)
+            .color(theme.text),
+    )
+    .padding(10)
+    .width(Length::Fill)
+    .style(move |_| crate::style::rounded(ground, 6.0))
     .into()
 }
 

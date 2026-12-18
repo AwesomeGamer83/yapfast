@@ -1431,6 +1431,22 @@ pub(super) fn command(
         });
         return None;
     }
+    if let Command::Discord(DiscordCommand::TextPreview { url, size }) = command {
+        if let Ok(discord) = discord {
+            let (discord, events) = (discord.clone(), events.clone());
+            tokio::spawn(async move {
+                let result = discord
+                    .text_head(&url, size, TEXT_PREVIEW_BYTES)
+                    .await
+                    .map_err(|error| {
+                        tracing::debug!(error = format!("{error:#}"), "no preview of a text file");
+                        error.to_string()
+                    });
+                let _ = events.send(Event::TextPreviewed { url, result });
+            });
+        }
+        return None;
+    }
     if let Command::Discord(DiscordCommand::ZipEntries { url, size }) = command {
         match discord {
             Ok(discord) => {
@@ -2734,6 +2750,10 @@ async fn activity_feed(discord: Discord, events: UnboundedSender<Event>) {
         let _ = events.send(Event::ActivityFeedDue);
     }
 }
+
+/// How much of a text attachment its preview reads: enough for its card
+/// expanded, a fraction of a large log.
+const TEXT_PREVIEW_BYTES: u64 = 64 * 1024;
 
 /// How long until asking again when Discord doesn't say, in milliseconds.
 const FEED_WAIT_MS: u64 = 5 * 60 * 1000;

@@ -819,6 +819,9 @@ pub struct AppState {
     pub translations: Arc<HashMap<String, Translation>>,
     /// Gravecord's ZipPreview: what open `.zip` attachments hold, by address.
     pub zip_listings: Arc<HashMap<String, ZipListing>>,
+    /// The first lines of text attachments the timeline has shown, by
+    /// address.
+    pub text_previews: Arc<HashMap<String, TextPreview>>,
     /// The ClearURLs rules clean them too (Gravecord's ClearURLs plugin).
     pub clear_urls: bool,
     /// Nameplates aren't fetched or shown, in member lists or on the
@@ -3005,6 +3008,9 @@ pub enum Action {
     /// Open a `.zip` attachment's listing, by its address and size, or
     /// close it (Gravecord's ZipPreview).
     ToggleZip { url: String, size: u64 },
+    /// Show all of a text attachment's preview, by its address, or only its
+    /// first lines again.
+    ExpandText(String),
     /// Turns nameplates off, or on again.
     HideNameplates(bool),
     /// Leave out messages from people this account blocked, rather than
@@ -4135,11 +4141,33 @@ impl Application {
                 }
                 self.visible_messages.clone_from(&items);
                 self.pictured_timeline = Arc::new(Vec::new());
-                vec![Effect::Backend(Command::VisibleMessages {
+                // Text files coming into view are read once each.
+                let wanted: Vec<(String, u64)> = self
+                    .state
+                    .messages
+                    .iter()
+                    .filter(|message| items.contains(&message.item))
+                    .flat_map(|message| &message.attachments)
+                    .filter(|attachment| attachment.previews_text())
+                    .filter_map(|attachment| Some((attachment.url.as_deref()?.to_owned(), attachment.size?)))
+                    .filter(|(url, _)| !self.state.text_previews.contains_key(url))
+                    .collect();
+                let mut effects = vec![Effect::Backend(Command::VisibleMessages {
                     room,
                     items,
                     at_end,
-                })]
+                })];
+                if !wanted.is_empty() {
+                    let previews = Arc::make_mut(&mut self.state.text_previews);
+                    for (url, size) in wanted {
+                        previews.insert(url.clone(), TextPreview::Asked);
+                        effects.push(Effect::Backend(Command::Discord(DiscordCommand::TextPreview {
+                            url,
+                            size,
+                        })));
+                    }
+                }
+                effects
             }
             Action::Navigate(navigation) => self.navigate(navigation),
             Action::OpenDmScreen(screen) => self.open_dm_screen(screen),
@@ -5191,6 +5219,14 @@ impl Application {
                 vec![]
             }
             Action::Translate(item, to) => return self.translate(item, to),
+            Action::ExpandText(url) => {
+                if let Some(TextPreview::Read { expanded, .. }) =
+                    Arc::make_mut(&mut self.state.text_previews).get_mut(&url)
+                {
+                    *expanded = !*expanded;
+                }
+                vec![]
+            }
             Action::ToggleZip { url, size } => {
                 let listings = Arc::make_mut(&mut self.state.zip_listings);
                 if listings.remove(&url).is_some() || self.state.preview {
@@ -5694,6 +5730,19 @@ impl Application {
                     self.state.notice = Some(error);
                 }
             },
+            Event::TextPreviewed { url, result } => {
+                if self.state.text_previews.contains_key(&url) {
+                    let preview = match result {
+                        Ok((text, whole)) => TextPreview::Read {
+                            text: text.into(),
+                            whole,
+                            expanded: false,
+                        },
+                        Err(_) => TextPreview::Failed,
+                    };
+                    Arc::make_mut(&mut self.state.text_previews).insert(url, preview);
+                }
+            }
             Event::ZipListed { url, result } => {
                 if self.state.zip_listings.contains_key(&url) {
                     let listing = match result {
@@ -6598,7 +6647,23 @@ impl Application {
 #[cfg(test)]
 mod tests;
 
-/// A `.zip` attachment's listing (Gravecord's ZipPreview).
+/// What a text attachment's card shows of it, as Discord's client previews
+/// text files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TextPreview {
+    Asked,
+    /// What was read of the file, whether that's all of it, and whether
+    /// it's shown whole or only its first lines.
+    Read {
+        text: Arc<str>,
+        whole: bool,
+        expanded: bool,
+    },
+    /// Not read, or not text: the card shows the file alone.
+    Failed,
+}
+
+/// What a `.zip` attachment holds, as ZipPreview lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ZipListing {
     Asked,
