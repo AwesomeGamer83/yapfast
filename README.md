@@ -40,7 +40,14 @@
 
 A personal fork of [Yapfast](https://github.com/yapfast/yapfast) 0.5.1, built for daily use on Windows. Performance comes first: no new heavy dependencies, background threads or polling. Everything below is on top of upstream 0.5.1. The in-app update check looks at this fork's releases.
 
-<details open>
+### What's new in 0.5.3
+- **Screen shares load right away.** A stream could sit on "Waiting for *name*'s picture..." until Ctrl+R: an old packet Discord's server sent to test the connection made Yapfast throw away every real one for up to a minute. Yapfast also keeps asking the streamer for a full picture until one arrives, instead of asking once. Cameras in calls get the same fix.
+- **Ring from right-click menus**: Ring is in a DM's right-click menu and in a group chat member's, while you're in that call and they aren't. Server voice channels can't ring, so it isn't offered there.
+- **Text file previews**: .txt, .log, .json, code and other text files show their first lines in their card, with Expand and Collapse, as in Discord.
+- **Deafen while tabbed out**: a keybind using Right Shift now works while another app is in front.
+- **No more overlapping text** in the call dock's "Streaming to ..." line: long names end in "...".
+
+<details>
 <summary><b>Everything this fork changes</b></summary>
 
 ### Built-in plugins (from Gravecord, Vencord and Equicord)
@@ -68,6 +75,8 @@ Each is a switch in Settings → Plugins and costs nothing while off.
 - A DM call's box resizes by its bottom edge, in the call or not, keeps its height while you type, and is laid out like Discord's out-of-call box.
 - The incoming-call card is centred and can be dragged.
 - A DM call's menu offers their profile and a DM.
+- Screen shares show their picture at once instead of waiting on "Waiting for ...'s picture" until Ctrl+R.
+- Long names in the call dock's sharing line end in "..." instead of overlapping.
 - Full screen from a maximized window covers the taskbar.
 - A large stream's buttons take clicks while someone speaks.
 
@@ -95,6 +104,7 @@ Each is a switch in Settings → Plugins and costs nothing while off.
 
 ### App
 - Ctrl+R reloads Yapfast; a Read All button over the servers.
+- Keybinds using Right Shift (deafen, mute and the rest) work while another app is in front.
 - Minimizing no longer makes the chat jump, and the scrollbar thumb stays where you grab it.
 - Pitch Black theme; lower CPU use and fewer context switches.
 - Yapfast opens again after a crash; the name styles panel no longer crashes it.
