@@ -32,6 +32,9 @@ pub(super) const MAX_ASKED: usize = 256;
 /// came back after the longest wait for it still counts.
 pub(super) const ARRIVED: u64 = HELD as u64;
 pub(super) const ARRIVED_WORDS: usize = (ARRIVED / 64) as usize;
+/// Packets in a row that fell behind what was remembered before the frames
+/// follow them: the stream is where they are, not where it was thought to be.
+pub(super) const STALE: u32 = 64;
 
 /// Which packets near the highest sequence number have arrived, for the count a
 /// receiver report carries.
@@ -112,6 +115,8 @@ pub struct Reorder {
     /// the packets since have come.
     first: Option<u64>,
     arrived: Arrived,
+    /// Packets in a row too far behind to place; see [`STALE`].
+    stale: u32,
 }
 
 pub(super) struct Missing {
@@ -142,6 +147,18 @@ impl Reorder {
         }
     }
 
+    /// Takes a packet resent on the RTX SSRC. It can only fill a gap: Discord's
+    /// server also probes the path there with old packets nobody asked for,
+    /// and one far enough back reads as far ahead, which [`Self::insert`]
+    /// would take for the sender starting again.
+    pub fn insert_resent(&mut self, packet: Held, now: std::time::Instant) -> Arrival {
+        let sequence = self.extend(packet.sequence);
+        if self.highest.is_none_or(|highest| sequence > highest) {
+            return Arrival::Late;
+        }
+        self.insert(packet, now)
+    }
+
     pub fn insert(&mut self, packet: Held, now: std::time::Instant) -> Arrival {
         let sequence = self.extend(packet.sequence);
         let next = *self.next.get_or_insert(sequence);
@@ -155,12 +172,25 @@ impl Reorder {
             // Behind what the frames were built from: the packets after it went
             // on without it, so it can't join one, but it did arrive and the
             // report says so.
-            return if fresh {
-                Arrival::Recovered
-            } else {
-                Arrival::Late
-            };
+            if fresh {
+                self.stale = 0;
+                return Arrival::Recovered;
+            }
+            let far = sequence + (HELD as u64) < next;
+            self.stale = if far { self.stale + 1 } else { 0 };
+            if self.stale < STALE {
+                return Arrival::Late;
+            }
+            // Long behind, again and again: start over from here.
+            self.held.clear();
+            self.missing.clear();
+            self.next = Some(sequence);
+            self.highest = Some(sequence);
+            self.first = Some(sequence);
+            self.arrived = Arrived::default();
+            self.arrived.note(sequence);
         }
+        self.stale = 0;
         let recovered = self.missing.remove(&sequence).is_some();
         match self.highest {
             // Far ahead: the sender started again, so start with it.

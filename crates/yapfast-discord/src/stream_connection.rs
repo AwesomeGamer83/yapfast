@@ -1325,6 +1325,9 @@ async fn receive_stream(
 
         let mut incoming: HashMap<u32, Video> = HashMap::new();
         let mut asked = Instant::now() - KEYFRAME_REQUESTS;
+        // Whether a frame reached the decoder on this connection yet.
+        let mut pictured = false;
+        let connected = std::time::Instant::now();
         let mut heartbeat = beats(connection.interval);
         let mut keyframes = tokio::time::interval(KEYFRAME_REQUESTS);
         // Gives up on missing packets and asks for them again even while
@@ -1493,7 +1496,13 @@ async fn receive_stream(
                                 video.assembler = Assembler::new(codec);
                             }
                             let resent = Some(packet.ssrc) == streamer.rtx;
-                            match video.reorder.insert(held, std::time::Instant::now()) {
+                            let now = std::time::Instant::now();
+                            let arrival = if resent {
+                                video.reorder.insert_resent(held, now)
+                            } else {
+                                video.reorder.insert(held, now)
+                            };
+                            match arrival {
                                 rtp::Arrival::New if !resent => {}
                                 rtp::Arrival::New | rtp::Arrival::Recovered if resent => received.recovered += 1,
                                 rtp::Arrival::New | rtp::Arrival::Recovered => received.reordered += 1,
@@ -1512,10 +1521,18 @@ async fn receive_stream(
                             let Some(frame) = pushed.frame else { continue };
                             received.frames += 1;
                             let Some(data) = connection.dave.decrypt(streamer_id, frame.data) else {
+                                // Most often a keyframe sent before the keys came: what
+                                // follows can't be decoded without it.
                                 received.unreadable += 1;
+                                video.assembler.wait_for_keyframe();
+                                lost = true;
                                 continue;
                             };
                             received.decoded += 1;
+                            if !pictured {
+                                pictured = true;
+                                tracing::info!(after = ?connected.elapsed(), "the stream's first frame reached the decoder");
+                            }
                             let frame = ReceivedFrame {
                                 codec,
                                 data,
@@ -1538,8 +1555,9 @@ async fn receive_stream(
                             connection.udp.send(&request).await?;
                         }
                     }
-                    // Ask for a keyframe after a loss, or when the decoder asked.
-                    if (lost || shared.keyframe.load(Ordering::Relaxed))
+                    // Ask for a keyframe after a loss, when the decoder asked, and
+                    // until one came: a first request can go unanswered.
+                    if (lost || !pictured || shared.keyframe.load(Ordering::Relaxed))
                         && asked.elapsed() >= KEYFRAME_REQUESTS
                         && let Some(media) = streamer.video
                     {

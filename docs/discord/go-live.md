@@ -397,7 +397,12 @@ libwebrtc's `NackRequester` in Discord's native clients does, it asks for a
 missing packet at once with a generic NACK, then again every 100 ms (its
 default round trip, a viewer's own being unknown) up to ten times, and takes
 the resend from the streamer's RTX SSRC (RFC 4588); padding there, which
-probes the path, is dropped. Packets after a gap wait for it at most 1.1 s,
+probes the path, is dropped. A resend only fills a gap: Discord's server also
+probes with old packets nobody asked for, and one from over 32,768 back reads
+as far ahead, which the buffer took for the sender starting again; every
+packet after it was then too late for up to a minute, and the stream stayed
+on "Waiting for" its picture. Should 64 packets in a row still fall over 2048
+behind, the buffer starts over from them. Packets after a gap wait for it at most 1.1 s,
 the last ask and a round trip for its answer, and at most 2048 of them, as
 libwebrtc's packet buffer holds. A frame still missing a packet is dropped,
 and so is everything after it until the next keyframe. So are frames while
@@ -426,7 +431,10 @@ policed path sends the streamer its estimate as a REMB: down to 85% of what
 the viewer received when more than 10% is lost or the one-way delay climbs
 60 ms over its lowest, and otherwise up 8% a second. Through a policer at 1 and
 2 Mbit/s the stream comes under it and the viewer gets a picture. The connection asks for a keyframe with a picture loss
-indication, at most every 500 ms. It sends a receiver report every second
+indication, at most every 500 ms: after a loss, after a frame DAVE couldn't
+open (a keyframe sent before the keys came, which the frames after need), and
+until the first frame reaches the decoder, since a first request can go
+unanswered. It logs how long that first frame took. It sends a receiver report every second
 (packets lost, the highest received, and the streamer's last sender report
 echoed). A packet that comes after the frames went on without it, or a second
 time, is counted received once (the 2048 sequence numbers below the highest

@@ -307,17 +307,17 @@ impl Receiving {
         connection: &Connection,
         packet: &rtp::Packet<'_>,
     ) -> Result<bool> {
-        let held = if let Some((&video, _)) = self
+        let (held, resent) = if let Some((&video, _)) = self
             .incoming
             .iter()
             .find(|(_, incoming)| incoming.rtx == Some(packet.ssrc))
         {
             match rtp::Held::unwrap_rtx(packet, video) {
-                Some(held) => held,
+                Some(held) => (held, true),
                 None => return Ok(true),
             }
         } else if self.incoming.contains_key(&packet.ssrc) {
-            rtp::Held::new(packet)
+            (rtp::Held::new(packet), false)
         } else {
             return Ok(false);
         };
@@ -337,7 +337,12 @@ impl Receiving {
         {
             incoming.assembler = Some(Assembler::new(codec));
         }
-        incoming.reorder.insert(held, std::time::Instant::now());
+        let now = std::time::Instant::now();
+        if resent {
+            incoming.reorder.insert_resent(held, now);
+        } else {
+            incoming.reorder.insert(held, now);
+        }
         Ok(true)
     }
 
@@ -362,6 +367,9 @@ impl Receiving {
                 lost |= pushed.lost;
                 let Some(frame) = pushed.frame else { continue };
                 let Some(data) = connection.dave.decrypt(incoming.user, frame.data) else {
+                    // What follows can't be decoded without it.
+                    assembler.wait_for_keyframe();
+                    lost = true;
                     continue;
                 };
                 let frame = VideoFrame {

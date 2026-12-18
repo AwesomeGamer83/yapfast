@@ -1501,3 +1501,69 @@ fn holds_resends_to_the_target_over_half_a_second() {
     assert!(!limit.allows(1_200, 1_000_000, start + Duration::from_millis(499)));
     assert!(limit.allows(1_200, 1_000_000, start + Duration::from_millis(500)));
 }
+
+#[test]
+fn a_resend_never_moves_the_stream_ahead() {
+    // Discord's server probes the path with old packets on the RTX SSRC
+    // before anything was asked for. One from 35,000 packets back reads as
+    // 30,535 ahead; taken as the sender starting again, every packet after
+    // it was "late" for a minute, and the stream showed nothing.
+    let now = std::time::Instant::now();
+    let held = |sequence: u16| Held {
+        payload_type: VP8,
+        marker: false,
+        sequence,
+        timestamp: 0,
+        ssrc: 5,
+        payload: vec![0],
+        orientation: None,
+    };
+    let mut reorder = Reorder::default();
+    assert_eq!(
+        reorder.insert_resent(held(9), now),
+        Arrival::Late,
+        "a resend can't start a stream"
+    );
+    reorder.insert(held(40_000), now);
+    reorder.insert(held(40_001), now);
+    assert_eq!(
+        reorder.insert_resent(held(40_000 - 35_000), now),
+        Arrival::Late
+    );
+    assert_eq!(
+        reorder.insert_resent(held(40_005), now),
+        Arrival::Late,
+        "nor go past the newest"
+    );
+    for sequence in 40_002..40_010 {
+        assert_eq!(reorder.insert(held(sequence), now), Arrival::New);
+    }
+    assert_eq!(reorder.ready(now).0.len(), 10);
+}
+
+#[test]
+fn follows_a_sender_whose_packets_all_fall_behind() {
+    // Whatever moved the stream far ahead, a run of packets all behind it is
+    // the stream as it is, and the frames follow them.
+    let now = std::time::Instant::now();
+    let held = |sequence: u16| Held {
+        payload_type: VP8,
+        marker: false,
+        sequence,
+        timestamp: 0,
+        ssrc: 5,
+        payload: vec![0],
+        orientation: None,
+    };
+    let mut reorder = Reorder::default();
+    reorder.insert(held(100), now);
+    reorder.insert(held(30_000), now);
+    reorder.ready(now);
+    let mut sequence = 101u16;
+    while reorder.insert(held(sequence), now) == Arrival::Late {
+        sequence += 1;
+        assert!(sequence < 101 + STALE as u16 + 1, "never followed");
+    }
+    reorder.insert(held(sequence + 1), now);
+    assert_eq!(reorder.ready(now).0.len(), 2, "it and the next");
+}
